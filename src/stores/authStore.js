@@ -8,15 +8,29 @@ export const useAuthStore = create((set, get) => ({
 
   init: async () => {
     set({ loading: true });
-    const { data: { session } } = await supabase.auth.getSession();
-    if (session?.user) {
-      await get().fetchProfile(session.user);
-    } else {
-      set({ user: null, profile: null, loading: false });
-    }
-    supabase.auth.onAuthStateChange(async (_event, session) => {
+
+    try {
+      const {
+        data: { session },
+        error,
+      } = await supabase.auth.getSession();
+
+      if (error) throw error;
+
       if (session?.user) {
         await get().fetchProfile(session.user);
+      } else {
+        set({ user: null, profile: null, loading: false });
+      }
+    } catch (error) {
+      console.error("INIT AUTH ERROR:", error);
+      set({ user: null, profile: null, loading: false });
+    }
+
+    supabase.auth.onAuthStateChange((_event, session) => {
+      if (session?.user) {
+        // Ambil profil setelah callback autentikasi selesai.
+        Promise.resolve().then(() => get().fetchProfile(session.user));
       } else {
         set({ user: null, profile: null, loading: false });
       }
@@ -26,63 +40,94 @@ export const useAuthStore = create((set, get) => ({
   fetchProfile: async (authUser) => {
     const { data: profile, error } = await supabase
       .from("profiles")
-      .select("*")
+      .select("id, full_name, role, is_active")
       .eq("id", authUser.id)
-      .single();
+      .maybeSingle();
+
     if (error) {
+      console.error("FETCH PROFILE ERROR:", error);
       set({ user: authUser, profile: null, loading: false });
-      return;
+      throw new Error(`Gagal mengambil profil: ${error.message}`);
     }
+
+    if (!profile) {
+      set({ user: authUser, profile: null, loading: false });
+      throw new Error(
+        "Profil akun tidak ditemukan di tabel profiles. Periksa data dan trigger Supabase."
+      );
+    }
+
     set({ user: authUser, profile, loading: false });
+    return profile;
   },
 
   login: async (email, password) => {
-    const { data, error } = await supabase.auth.signInWithPassword({ email, password });
-    if (error) throw error;
+    const { data, error } = await supabase.auth.signInWithPassword({
+      email: email.trim(),
+      password,
+    });
 
-    const { data: profile } = await supabase
-      .from("profiles")
-      .select("is_active")
-      .eq("id", data.user.id)
-      .single();
+    if (error) {
+      console.error("SUPABASE LOGIN ERROR:", error);
+      throw error;
+    }
 
-    if (profile && profile.is_active === false) {
+    try {
+      const profile = await get().fetchProfile(data.user);
+
+      if (profile.is_active !== true) {
+        await supabase.auth.signOut();
+        set({ user: null, profile: null, loading: false });
+
+        throw new Error(
+          "Akun Anda belum disetujui Super Admin. Silakan hubungi admin."
+        );
+      }
+
+      return data;
+    } catch (error) {
+      // Jangan mempertahankan sesi jika profil gagal dibaca.
       await supabase.auth.signOut();
-      throw new Error("Akun Anda belum disetujui Super Admin. Silakan hubungi admin.");
+      set({ user: null, profile: null, loading: false });
+      throw error;
     }
   },
 
-  // ===========================
-  // REGISTER (tanpa OTP)
-  // ===========================
+  // REGISTER: profil dibuat otomatis oleh trigger Supabase
   register: async (email, password, fullName) => {
-    // 1. Buat user di Supabase Auth
-    const { data, error } = await supabase.auth.signUp({ email, password });
-    if (error) throw error;
-    if (!data.user) throw new Error("Gagal membuat akun.");
+    const { data, error } = await supabase.auth.signUp({
+      email: email.trim(),
+      password,
+      options: {
+        data: {
+          full_name: fullName.trim(),
+        },
+      },
+    });
 
-    // 2. Insert profil (user sudah login sementara setelah signUp kalau email confirm disabled)
-    const { error: profErr } = await supabase
-      .from("profiles")
-      .insert({
-        id: data.user.id,
-        full_name: fullName,
-        role: "viewer",
-        is_active: false,
-      });
-
-    if (profErr) {
-      console.error("Gagal insert profil:", profErr.message);
+    if (error) {
+      console.error("REGISTER ERROR:", error);
+      throw error;
     }
 
-    // 3. Sign out agar user harus login manual setelah diaktifkan
-    await supabase.auth.signOut();
+    if (!data.user) {
+      throw new Error("Gagal membuat akun.");
+    }
+
+    // Tidak perlu insert ke profiles karena sudah ditangani trigger.
+    if (data.session) {
+      await supabase.auth.signOut();
+    }
+
     return data.user;
   },
 
   logout: async () => {
-    await supabase.auth.signOut();
-    set({ user: null, profile: null });
+    const { error } = await supabase.auth.signOut();
+
+    if (error) throw error;
+
+    set({ user: null, profile: null, loading: false });
   },
 
   hasRole: (...roles) => {

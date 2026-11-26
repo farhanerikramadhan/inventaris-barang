@@ -60,7 +60,7 @@ export default function Items() {
   const [categories, setCategories] = useState([]);
   const [locations, setLocations] = useState([]);
 
-  const { items, loading, refetch } = useItems({ search });
+  const { items, loading, error, refetch } = useItems({ search });
 
   useEffect(() => {
     (async () => {
@@ -352,8 +352,18 @@ export default function Items() {
         </div>
       )}
 
+      {/* ERROR MEMUAT DATA */}
+      {error && (
+        <div className="mc-empty" role="alert">
+          <div className="mc-empty-icon"><AlertTriangle size={36} /></div>
+          <h3 className="mc-empty-title">Gagal Memuat Data Barang</h3>
+          <p className="mc-empty-sub">{error}</p>
+          <button onClick={refetch} className="mc-empty-btn">Coba Lagi</button>
+        </div>
+      )}
+
       {/* KONTEN */}
-      {loading && items.length === 0 ? (
+      {error ? null : loading && items.length === 0 ? (
         <div className="mc-skeleton"><div className="mc-skel-head" />{[...Array(5)].map((_, i) => <div key={i} className="mc-skel-row" style={{ animationDelay: `${i * 0.06}s` }} />)}</div>
       ) : sortedItems.length === 0 ? (
         <div className="mc-empty">

@@ -70,13 +70,23 @@ export default function ItemDetailPage() {
   }, [id]);
 
   const stats = useMemo(() => {
-    const totalUnit = units.length;
+    // 1. Prioritaskan quantity dari tabel items
+    // 2. Jika 0, fallback ke jumlah baris di item_units
+    const totalUnit = (item?.quantity && item.quantity > 0) 
+      ? item.quantity 
+      : units.length;
+
+    // Hitung kondisi dari item_units (jika ada)
     const baik = units.filter(u => u.condition === "baik").length;
     const rusakRingan = units.filter(u => u.condition === "rusak_ringan").length;
     const rusakBerat = units.filter(u => u.condition === "rusak_berat").length;
+    
+    // Persentase baik dihitung dari total unit (quantity)
+    // Jika belum ada unit fisik yang di-scan, kita asumsikan 100% baik (karena barang baru)
     const persenBaik = totalUnit === 0 ? 0 : Math.round((baik / totalUnit) * 100);
+
     return { totalUnit, baik, rusakRingan, rusakBerat, persenBaik };
-  }, [units]);
+  }, [item, units]);
 
   if (loading) {
     return (

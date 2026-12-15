@@ -3,45 +3,86 @@ import { NavLink, Link, useLocation } from "react-router-dom";
 import {
   LayoutDashboard, Package, ScanLine, Tag, MapPin,
   Users, History, LogOut, Boxes, Sparkles,
-  FileBarChart, PanelLeftClose, PanelLeftOpen, X
+  FileBarChart, PanelLeftClose, PanelLeftOpen, X,
+  Download, ClipboardList, CheckCircle2
 } from "lucide-react";
-import { useAuthStore } from "../../stores/authStore";
+import { useAuthStore, ROLES } from "../../stores/authStore";
 import RoleBadge from "../ui/RoleBadge";
+import { exportFullInventory } from "../../utils/exportUtils";
 
 const menuGroups = [
+  // Dashboard — wakasek, kepsek, developer
   {
     title: "Utama",
-    roles: ["super_admin", "admin", "viewer"],
+    roles: [ROLES.WAKASEK, ROLES.KEPSEK, ROLES.DEVELOPER],
     items: [
       { to: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
-      { to: "/reports",   label: "Laporan",   icon: FileBarChart },
       { to: "/scan",      label: "Scan QR",   icon: ScanLine },
     ],
   },
+  // Guru — Scan QR saja (tanpa Dashboard)
+  {
+    title: "Utama",
+    roles: [ROLES.GURU],
+    items: [
+      { to: "/scan", label: "Scan QR", icon: ScanLine },
+    ],
+  },
+  // Permintaan Saya — guru
+  {
+    title: "Permintaan",
+    roles: [ROLES.GURU],
+    items: [
+      { to: "/requests", label: "Permintaan Saya", icon: ClipboardList },
+    ],
+  },
+  // Approval — wakasek, kepsek, developer
+  {
+    title: "Approval",
+    roles: [ROLES.WAKASEK, ROLES.KEPSEK, ROLES.DEVELOPER],
+    items: [
+      { to: "/approvals",    label: "Approval",         icon: CheckCircle2 },
+      { to: "/requests/all", label: "Semua Permintaan", icon: ClipboardList },
+    ],
+  },
+  // Inventaris — semua role
   {
     title: "Inventaris",
-    roles: ["super_admin", "admin"],
+    roles: [ROLES.GURU, ROLES.WAKASEK, ROLES.KEPSEK, ROLES.DEVELOPER],
     items: [
       { to: "/items", label: "Barang", icon: Package },
     ],
   },
+  // Laporan — wakasek, kepsek, developer
+  {
+    title: "Laporan",
+    roles: [ROLES.WAKASEK, ROLES.KEPSEK, ROLES.DEVELOPER],
+    items: [
+      { to: "/reports", label: "Laporan", icon: FileBarChart },
+    ],
+  },
+  // Master Data — wakasek, developer (Kepsek tidak)
   {
     title: "Master Data",
-    roles: ["super_admin", "admin"],
+    roles: [ROLES.WAKASEK, ROLES.DEVELOPER],
     items: [
       { to: "/categories", label: "Kategori",      icon: Tag },
       { to: "/locations",  label: "Lokasi",        icon: MapPin },
       { to: "/activity",   label: "Log Aktivitas", icon: History },
     ],
   },
+  // Administrator — developer saja
   {
     title: "Administrator",
-    roles: ["super_admin"],
+    roles: [ROLES.DEVELOPER],
     items: [
       { to: "/users", label: "Kelola Users", icon: Users },
     ],
   },
 ];
+
+// Export Excel — hanya wakasek, kepsek, developer
+const EXPORT_ROLES = [ROLES.WAKASEK, ROLES.KEPSEK, ROLES.DEVELOPER];
 
 const STORAGE_KEY = "sidebar_collapsed";
 
@@ -52,17 +93,15 @@ export default function Sidebar({ isOpen, onClose }) {
     return localStorage.getItem(STORAGE_KEY) === "true";
   });
   const [mounted, setMounted] = useState(false);
+  const [isExporting, setIsExporting] = useState(false);
 
   useEffect(() => {
     const t = setTimeout(() => setMounted(true), 30);
     return () => clearTimeout(t);
   }, []);
 
-  // Tutup sidebar HP saat pindah rute
   useEffect(() => {
-    if (isOpen && onClose) {
-      onClose();
-    }
+    if (isOpen && onClose) onClose();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pathname]);
 
@@ -72,18 +111,30 @@ export default function Sidebar({ isOpen, onClose }) {
     localStorage.setItem(STORAGE_KEY, String(next));
   };
 
+  const handleExport = async () => {
+    try {
+      setIsExporting(true);
+      await exportFullInventory();
+    } catch (err) {
+      alert(err.message || "Gagal mengekspor data.");
+    } finally {
+      setIsExporting(false);
+    }
+  };
+
+  const canExport = EXPORT_ROLES.includes(profile?.role);
+  const logoTo = profile?.role === ROLES.GURU ? "/items" : "/dashboard";
+
   return (
     <aside className={`mc-side ${collapsed ? "is-collapsed" : ""} ${mounted ? "is-mounted" : ""} ${isOpen ? "is-mobile-open" : ""}`}>
       <SidebarStyles />
 
-      {/* Tombol Close (Hanya muncul di HP) */}
       <button className="mc-side-mobile-close" onClick={onClose}>
         <X size={20} />
       </button>
 
-      {/* ================= LOGO ================= */}
       <div className="mc-side-logo-wrap">
-        <Link to="/dashboard" className="mc-side-logo">
+        <Link to={logoTo} className="mc-side-logo">
           <div className="mc-side-logo-icon">
             <Boxes size={20} />
             <span className="mc-side-logo-glow" />
@@ -104,7 +155,6 @@ export default function Sidebar({ isOpen, onClose }) {
         </button>
       </div>
 
-      {/* ================= NAVIGATION ================= */}
       <nav className="mc-side-nav">
         {menuGroups.map((group, gIdx) => {
           if (!group.roles.includes(profile?.role)) return null;
@@ -149,9 +199,42 @@ export default function Sidebar({ isOpen, onClose }) {
             </div>
           );
         })}
+
+        {canExport && (
+          <div className="mc-side-group" style={{ animationDelay: "0.4s" }}>
+            {!collapsed && (
+              <p className="mc-side-group-label">
+                <span>Aksi Cepat</span>
+              </p>
+            )}
+            <div className="mc-side-items">
+              <button
+                onClick={handleExport}
+                disabled={isExporting}
+                className="mc-side-item"
+                style={{
+                  width: "100%",
+                  cursor: "pointer",
+                  background: "transparent",
+                  border: "none",
+                  fontFamily: "inherit",
+                  textAlign: "left",
+                }}
+                title={collapsed ? "Export Data" : undefined}
+              >
+                <span className="mc-side-item-bar" />
+                <span className="mc-side-item-icon">
+                  <Download size={18} />
+                </span>
+                <span className="mc-side-item-label">
+                  {isExporting ? "Mengekspor..." : "Export Excel"}
+                </span>
+              </button>
+            </div>
+          </div>
+        )}
       </nav>
 
-      {/* ================= USER PROFILE ================= */}
       <div className="mc-side-footer">
         <div className="mc-side-user">
           <div className="mc-side-avatar">
@@ -171,11 +254,7 @@ export default function Sidebar({ isOpen, onClose }) {
           )}
         </div>
 
-        <button
-          onClick={logout}
-          className="mc-side-logout"
-          title="Logout"
-        >
+        <button onClick={logout} className="mc-side-logout" title="Logout">
           <LogOut size={16} />
           {!collapsed && <span>Logout</span>}
         </button>
@@ -197,7 +276,7 @@ function SidebarStyles() {
         flex-direction: column;
         flex-shrink: 0;
         position: relative;
-        z-index: 50; /* Ditinggikan untuk mobile */
+        z-index: 50;
         transition: width 0.35s cubic-bezier(0.16, 1, 0.3, 1),
                     background-color 0.3s,
                     border-color 0.3s,
@@ -206,7 +285,6 @@ function SidebarStyles() {
       }
       .mc-side.is-collapsed { width: 76px; }
 
-      /* Mobile Close Button */
       .mc-side-mobile-close {
         display: none;
         position: absolute;
@@ -229,17 +307,16 @@ function SidebarStyles() {
           left: 0;
           transform: translateX(-100%);
           box-shadow: 4px 0 24px rgba(0,0,0,0.2);
-          width: 280px; /* Sedikit lebih lebar di HP */
+          width: 280px;
         }
-        .mc-side.is-collapsed { width: 280px; } /* Abaikan collapse di HP */
+        .mc-side.is-collapsed { width: 280px; }
         .mc-side.is-mobile-open {
           transform: translateX(0);
         }
         .mc-side-mobile-close { display: flex; align-items: center; justify-content: center; }
-        .mc-side-toggle { display: none; } /* Sembunyikan tombol collapse di HP */
+        .mc-side-toggle { display: none; }
       }
 
-      /* ============ LOGO ============ */
       .mc-side-logo-wrap {
         height: 80px;
         display: flex;
@@ -319,7 +396,6 @@ function SidebarStyles() {
         white-space: nowrap;
       }
 
-      /* Toggle */
       .mc-side-toggle {
         width: 28px;
         height: 28px;
@@ -354,7 +430,6 @@ function SidebarStyles() {
         box-shadow: 0 4px 12px -2px rgba(0,0,0,0.1);
       }
 
-      /* ============ NAV ============ */
       .mc-side-nav {
         flex: 1;
         padding: 1rem 0.75rem;
@@ -409,7 +484,6 @@ function SidebarStyles() {
         gap: 2px;
       }
 
-      /* Item */
       .mc-side-item {
         display: flex;
         align-items: center;
@@ -508,7 +582,6 @@ function SidebarStyles() {
         gap: 0;
       }
 
-      /* ============ FOOTER ============ */
       .mc-side-footer {
         padding: 0.85rem 0.85rem 1rem;
         border-top: 1px solid var(--border);
@@ -615,7 +688,6 @@ function SidebarStyles() {
         display: none;
       }
 
-      /* ============ TOOLTIP ============ */
       .mc-side.is-collapsed .mc-side-item::after {
         content: attr(title);
         position: absolute;

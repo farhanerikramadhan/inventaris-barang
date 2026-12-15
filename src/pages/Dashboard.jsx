@@ -4,15 +4,17 @@ import {
   Package, MapPin, Activity, TrendingUp, TrendingDown,
   Layers, ArrowRight, Clock, Box, Sparkles,
   ChevronRight, AlertTriangle, CheckCircle2, Boxes,
-  Calendar, ArrowUpRight
+  Calendar, ArrowUpRight, ClipboardList, Hourglass,
+  CheckCheck, XCircle, Users as UsersIcon
 } from "lucide-react";
 import {
   BarChart, Bar, XAxis, YAxis, Tooltip as RechartsTooltip, ResponsiveContainer,
   PieChart, Pie, Cell, Legend, CartesianGrid,
 } from "recharts";
 import { supabase } from "../lib/supabase";
-import { useAuthStore } from "../stores/authStore";
+import { useAuthStore, ROLES } from "../stores/authStore";
 import RoleBadge from "../components/ui/RoleBadge";
+import RequestStatusBadge from "../components/requests/RequestStatusBadge";
 
 const COLORS = ["#D4AF37", "#10B981", "#F59E0B", "#3B82F6", "#8B5CF6", "#B91C1C"];
 const conditionLabels = { baik: "Baik", rusak_ringan: "Rusak Ringan", rusak_berat: "Rusak Berat" };
@@ -20,11 +22,27 @@ const conditionColors = { baik: "#10B981", rusak_ringan: "#F59E0B", rusak_berat:
 
 export default function Dashboard() {
   const { profile } = useAuthStore();
+  const role = profile?.role;
+
+  // Inventaris global
   const [stats, setStats] = useState({ items: 0, units: 0, locations: 0, movements: 0 });
   const [byCategory, setByCategory] = useState([]);
   const [byCondition, setByCondition] = useState([]);
   const [recentItems, setRecentItems] = useState([]);
+
+  // Request (role-specific)
+  const [reqStats, setReqStats] = useState({
+    total: 0,
+    pending: 0,
+    verified: 0,
+    approved: 0,
+    rejected: 0,
+    completed: 0,
+  });
+  const [recentRequests, setRecentRequests] = useState([]);
+
   const [loading, setLoading] = useState(true);
+  const [loadingReq, setLoadingReq] = useState(true);
   const [mounted, setMounted] = useState(false);
 
   useEffect(() => {
@@ -48,6 +66,7 @@ export default function Dashboard() {
     return totalConditionUnits ? Math.round((baik / totalConditionUnits) * 100) : 0;
   }, [byCondition, totalConditionUnits]);
 
+  /* ─────────── Fetch Inventaris (semua role) ─────────── */
   useEffect(() => {
     (async () => {
       const [itemsRes, unitsRes, locsRes, movsRes] = await Promise.all([
@@ -72,7 +91,6 @@ export default function Dashboard() {
       if (items) {
         const catMap = {};
         const condMap = {};
-
         items.forEach((it) => {
           const cName = it.category?.name || "Tanpa Kategori";
           catMap[cName] = (catMap[cName] || 0) + 1;
@@ -93,14 +111,13 @@ export default function Dashboard() {
             color: conditionColors[key],
           }))
         );
-
         setRecentItems(
           items.slice(0, 5).map(it => ({
             id: it.id,
             name: it.name,
             category: it.category?.name || "-",
             unitCount: it.item_units?.length || 0,
-            baikCount: it.item_units?.filter(u => u.condition === 'baik').length || 0,
+            baikCount: it.item_units?.filter(u => u.condition === "baik").length || 0,
             createdAt: it.created_at,
           }))
         );
@@ -110,54 +127,214 @@ export default function Dashboard() {
     })();
   }, []);
 
-  const statCards = [
-    {
-      label: "Total Barang",
-      value: stats.items,
-      icon: Package,
-      hint: "Jenis barang terdaftar",
-      trend: "+12%",
-      trendUp: true,
-      to: "/items",
-      accent: "#D4AF37",
-    },
-    {
-      label: "Total Unit Fisik",
-      value: stats.units,
-      icon: Boxes,
-      hint: "Unit fisik keseluruhan",
-      trend: "+5%",
-      trendUp: true,
-      to: "/items",
-      accent: "#10B981",
-    },
-    {
-      label: "Lokasi",
-      value: stats.locations,
-      icon: MapPin,
-      hint: "Titik penyimpanan",
-      trend: "—",
-      trendUp: null,
-      to: "/locations",
-      accent: "#8B5CF6",
-    },
-    {
-      label: "Riwayat",
-      value: stats.movements,
-      icon: Activity,
-      hint: "Log pergerakan barang",
-      trend: "+3",
-      trendUp: true,
-      to: "/activity",
-      accent: "#F59E0B",
-    },
-  ];
+  /* ─────────── Fetch Request (role-specific) ─────────── */
+  useEffect(() => {
+    if (!profile?.id) return;
 
+    (async () => {
+      setLoadingReq(true);
+
+      // Guru: hanya request miliknya
+      // Wakasek: pending (untuk verifikasi) + ringkasan semua
+      // Kepsek: verified (untuk approve) + ringkasan semua
+      // Developer: semua
+      let baseQuery = supabase
+        .from("item_requests")
+        .select(`
+          id, status, purpose, created_at, requester_id,
+          requester:requester_id ( full_name )
+        `)
+        .order("created_at", { ascending: false });
+
+      if (role === ROLES.GURU) {
+        baseQuery = baseQuery.eq("requester_id", profile.id);
+      }
+
+      const { data: reqs } = await baseQuery.limit(50);
+      const all = reqs || [];
+
+      const counts = {
+        total: all.length,
+        pending: all.filter(r => r.status === "pending").length,
+        verified: all.filter(r => r.status === "verified").length,
+        approved: all.filter(r => r.status === "approved").length,
+        rejected: all.filter(r => r.status === "rejected").length,
+        completed: all.filter(r => r.status === "completed").length,
+      };
+
+      // Untuk approver, "recentRequests" fokus ke yang butuh aksi
+      let recent = all;
+      if (role === ROLES.WAKASEK) {
+        recent = all.filter(r => r.status === "pending");
+      } else if (role === ROLES.KEPSEK) {
+        recent = all.filter(r => r.status === "verified");
+      }
+
+      setReqStats(counts);
+      setRecentRequests(recent.slice(0, 5));
+      setLoadingReq(false);
+    })();
+  }, [profile?.id, role]);
+
+  /* ─────────── Stat cards per role ─────────── */
+  const statCards = useMemo(() => {
+    const base = [
+      {
+        label: "Total Barang",
+        value: stats.items,
+        icon: Package,
+        hint: "Jenis barang terdaftar",
+        to: "/items",
+        accent: "#D4AF37",
+      },
+    ];
+
+    if (role === ROLES.GURU) {
+      return [
+        ...base,
+        {
+          label: "Permintaan Saya",
+          value: reqStats.total,
+          icon: ClipboardList,
+          hint: "Total permintaan dibuat",
+          to: "/requests",
+          accent: "#0EA5E9",
+        },
+        {
+          label: "Menunggu Verifikasi",
+          value: reqStats.pending,
+          icon: Hourglass,
+          hint: "Menunggu Wakasek",
+          to: "/requests",
+          accent: "#F59E0B",
+        },
+        {
+          label: "Disetujui",
+          value: reqStats.approved,
+          icon: CheckCheck,
+          hint: "Siap diambil",
+          to: "/requests",
+          accent: "#10B981",
+        },
+      ];
+    }
+
+    if (role === ROLES.WAKASEK) {
+      return [
+        ...base,
+        {
+          label: "Pending Verifikasi",
+          value: reqStats.pending,
+          icon: Hourglass,
+          hint: "Perlu Anda verifikasi",
+          to: "/approvals",
+          accent: "#F59E0B",
+        },
+        {
+          label: "Siap Diambil",
+          value: reqStats.approved,
+          icon: CheckCheck,
+          hint: "Sudah disetujui Kepsek",
+          to: "/requests/all",
+          accent: "#10B981",
+        },
+        {
+          label: "Total Unit Fisik",
+          value: stats.units,
+          icon: Boxes,
+          hint: "Unit fisik keseluruhan",
+          to: "/items",
+          accent: "#3B82F6",
+        },
+      ];
+    }
+
+    if (role === ROLES.KEPSEK) {
+      return [
+        ...base,
+        {
+          label: "Menunggu Persetujuan",
+          value: reqStats.verified,
+          icon: Hourglass,
+          hint: "Sudah diverifikasi Wakasek",
+          to: "/approvals",
+          accent: "#8B5CF6",
+        },
+        {
+          label: "Total Unit Fisik",
+          value: stats.units,
+          icon: Boxes,
+          hint: "Unit fisik keseluruhan",
+          to: "/items",
+          accent: "#10B981",
+        },
+        {
+          label: "Kondisi Baik",
+          value: `${baikPercent}%`,
+          icon: CheckCircle2,
+          hint: "Persentase unit baik",
+          to: "/reports",
+          accent: "#3B82F6",
+        },
+      ];
+    }
+
+    // Developer: ringkasan lengkap
+    return [
+      ...base,
+      {
+        label: "Total Unit Fisik",
+        value: stats.units,
+        icon: Boxes,
+        hint: "Unit fisik keseluruhan",
+        to: "/items",
+        accent: "#10B981",
+      },
+      {
+        label: "Lokasi",
+        value: stats.locations,
+        icon: MapPin,
+        hint: "Titik penyimpanan",
+        to: "/locations",
+        accent: "#8B5CF6",
+      },
+      {
+        label: "Riwayat",
+        value: stats.movements,
+        icon: Activity,
+        hint: "Log pergerakan barang",
+        to: "/activity",
+        accent: "#F59E0B",
+      },
+    ];
+  }, [role, stats, reqStats, baikPercent]);
+
+  /* ─────────── Judul panel request ─────────── */
+  const requestPanelTitle = useMemo(() => {
+    if (role === ROLES.GURU) return "Permintaan Terbaru Saya";
+    if (role === ROLES.WAKASEK) return "Perlu Diverifikasi";
+    if (role === ROLES.KEPSEK) return "Menunggu Persetujuan";
+    return "Permintaan Terbaru";
+  }, [role]);
+
+  const requestPanelEmpty = useMemo(() => {
+    if (role === ROLES.GURU) return "Belum ada permintaan.";
+    if (role === ROLES.WAKASEK) return "Tidak ada permintaan yang menunggu verifikasi.";
+    if (role === ROLES.KEPSEK) return "Tidak ada permintaan yang menunggu persetujuan.";
+    return "Belum ada permintaan.";
+  }, [role]);
+
+  const requestPanelLink = useMemo(() => {
+    if (role === ROLES.GURU) return "/requests";
+    return "/approvals";
+  }, [role]);
+
+  /* ─────────── UI ─────────── */
   return (
     <div className={`mc-dash ${mounted ? "is-mounted" : ""}`}>
       <DashboardStyles />
 
-      {/* ========== HERO ========== */}
+      {/* ========== HERO =========─ */}
       <div className="mc-hero">
         <div className="mc-hero-glow-1" />
         <div className="mc-hero-glow-2" />
@@ -172,7 +349,7 @@ export default function Dashboard() {
             </p>
             <h2 className="mc-hero-name">{profile?.full_name || "Pengguna"}</h2>
             <div className="mc-hero-meta">
-              <span><Clock size={13} /> {new Date().toLocaleDateString("id-ID", { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</span>
+              <span><Clock size={13} /> {new Date().toLocaleDateString("id-ID", { weekday: "long", day: "numeric", month: "long", year: "numeric" })}</span>
               <span className="mc-hero-dot" />
               <span><CheckCircle2 size={13} /> Sistem berjalan normal</span>
             </div>
@@ -200,12 +377,6 @@ export default function Dashboard() {
               <div className="mc-stat-icon">
                 <c.icon size={24} strokeWidth={1.8} />
               </div>
-              {c.trendUp !== null && (
-                <span className={`mc-stat-trend ${c.trendUp ? "up" : "flat"}`}>
-                  {c.trendUp ? <TrendingUp size={12} /> : null}
-                  {c.trend}
-                </span>
-              )}
             </div>
             <p className="mc-stat-label">{c.label}</p>
             <div className="mc-stat-value-row">
@@ -217,7 +388,67 @@ export default function Dashboard() {
         ))}
       </div>
 
-      {/* ========== CHARTS ========== */}
+      {/* ========== PANEL REQUEST (role-specific) ========== */}
+      <div className="mc-card">
+        <div className="mc-card-head">
+          <div>
+            <h3 className="mc-card-title">
+              <ClipboardList size={18} /> {requestPanelTitle}
+            </h3>
+            <p className="mc-card-sub">
+              {role === ROLES.GURU && "Riwayat permintaan yang Anda ajukan."}
+              {role === ROLES.WAKASEK && "Permintaan guru yang menunggu verifikasi Anda."}
+              {role === ROLES.KEPSEK && "Permintaan yang sudah diverifikasi Wakasek."}
+              {role === ROLES.DEVELOPER && "Permintaan terbaru di sistem."}
+            </p>
+          </div>
+          <Link to={requestPanelLink} className="mc-card-link">
+            {role === ROLES.GURU ? "Lihat Semua" : "Buka Approval"} <ArrowRight size={14} />
+          </Link>
+        </div>
+
+        {loadingReq ? (
+          <div className="mc-recent-skeleton">
+            {[1, 2, 3].map(i => <div key={i} className="mc-skel-row" />)}
+          </div>
+        ) : recentRequests.length === 0 ? (
+          <div className="mc-empty" style={{ height: 120 }}>{requestPanelEmpty}</div>
+        ) : (
+          <div className="mc-recent-list">
+            {recentRequests.map((r) => (
+              <Link to={`/requests/${r.id}`} key={r.id} className="mc-recent-item">
+                <div className="mc-recent-icon">
+                  <ClipboardList size={18} />
+                </div>
+                <div className="mc-recent-body">
+                  <p className="mc-recent-name">{r.purpose || "(Tanpa keperluan)"}</p>
+                  <p className="mc-recent-cat">
+                    {r.requester?.full_name} • {new Date(r.created_at).toLocaleDateString("id-ID")}
+                  </p>
+                </div>
+                <div className="mc-recent-units" style={{ background: "transparent", border: "none", padding: 0 }}>
+                  <RequestStatusBadge status={r.status} />
+                </div>
+                <ChevronRight size={16} className="mc-recent-arrow" />
+              </Link>
+            ))}
+          </div>
+        )}
+
+        {role === ROLES.GURU && (
+          <div style={{ marginTop: "1rem", display: "flex", justifyContent: "flex-end" }}>
+            <Link
+              to="/requests"
+              className="mc-card-link"
+              style={{ background: "var(--gold)", color: "white", padding: "0.5rem 1rem", borderRadius: "10px" }}
+            >
+              + Buat Permintaan
+            </Link>
+          </div>
+        )}
+      </div>
+
+      {/* ========== CHARTS (semua role) ========== */}
       <div className="mc-charts-grid">
         {/* Bar Chart */}
         <div className="mc-card mc-card-bar">
@@ -228,9 +459,11 @@ export default function Dashboard() {
               </h3>
               <p className="mc-card-sub">Jumlah barang per kategori</p>
             </div>
-            <Link to="/categories" className="mc-card-link">
-              Kelola <ChevronRight size={14} />
-            </Link>
+            {(role === ROLES.WAKASEK || role === ROLES.DEVELOPER) && (
+              <Link to="/categories" className="mc-card-link">
+                Kelola <ChevronRight size={14} />
+              </Link>
+            )}
           </div>
 
           {loading ? (
@@ -249,24 +482,24 @@ export default function Dashboard() {
                 <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} opacity={0.5} />
                 <XAxis
                   dataKey="name"
-                  tick={{ fontSize: 11, fill: 'var(--text-muted)' }}
+                  tick={{ fontSize: 11, fill: "var(--text-muted)" }}
                   axisLine={false}
                   tickLine={false}
                 />
                 <YAxis
-                  tick={{ fontSize: 11, fill: 'var(--text-muted)' }}
+                  tick={{ fontSize: 11, fill: "var(--text-muted)" }}
                   allowDecimals={false}
                   axisLine={false}
                   tickLine={false}
                 />
                 <RechartsTooltip
-                  cursor={{ fill: 'var(--gold-soft)' }}
+                  cursor={{ fill: "var(--gold-soft)" }}
                   contentStyle={{
-                    borderRadius: '10px',
-                    border: '1px solid var(--border)',
-                    backgroundColor: 'var(--surface)',
-                    color: 'var(--text-main)',
-                    boxShadow: '0 8px 24px -6px rgba(0,0,0,0.15)',
+                    borderRadius: "10px",
+                    border: "1px solid var(--border)",
+                    backgroundColor: "var(--surface)",
+                    color: "var(--text-main)",
+                    boxShadow: "0 8px 24px -6px rgba(0,0,0,0.15)",
                   }}
                 />
                 <Bar dataKey="value" fill="url(#barGrad)" radius={[8, 8, 0, 0]} barSize={38} />
@@ -311,11 +544,11 @@ export default function Dashboard() {
                   </Pie>
                   <RechartsTooltip
                     contentStyle={{
-                      borderRadius: '10px',
-                      border: '1px solid var(--border)',
-                      backgroundColor: 'var(--surface)',
-                      color: 'var(--text-main)',
-                      boxShadow: '0 8px 24px -6px rgba(0,0,0,0.15)',
+                      borderRadius: "10px",
+                      border: "1px solid var(--border)",
+                      backgroundColor: "var(--surface)",
+                      color: "var(--text-main)",
+                      boxShadow: "0 8px 24px -6px rgba(0,0,0,0.15)",
                     }}
                   />
                 </PieChart>
@@ -340,7 +573,7 @@ export default function Dashboard() {
         </div>
       </div>
 
-      {/* ========== RECENT ========== */}
+      {/* ========== RECENT ITEMS ========== */}
       <div className="mc-card">
         <div className="mc-card-head">
           <div>
@@ -379,7 +612,7 @@ export default function Dashboard() {
                         className="mc-recent-progress-fill"
                         style={{
                           width: `${goodPercent}%`,
-                          background: goodPercent >= 70 ? '#10B981' : goodPercent >= 40 ? '#F59E0B' : '#EF4444'
+                          background: goodPercent >= 70 ? "#10B981" : goodPercent >= 40 ? "#F59E0B" : "#EF4444",
                         }}
                       />
                     </div>
@@ -401,7 +634,7 @@ export default function Dashboard() {
 }
 
 /* ============================================================
-   Styles — Tema Landing (Gold/Maroon/Navy)
+   Styles — Tema Landing (Gold/Maroon/Navy) [sama seperti file asli]
 ============================================================ */
 function DashboardStyles() {
   return (
@@ -415,8 +648,6 @@ function DashboardStyles() {
         padding-bottom: 2.5rem;
         position: relative;
       }
-
-      /* Stagger animasi masuk */
       .mc-dash > * {
         opacity: 0;
         transform: translateY(14px);
@@ -428,8 +659,8 @@ function DashboardStyles() {
       .mc-dash.is-mounted > *:nth-child(2) { transition-delay: 0.08s; }
       .mc-dash.is-mounted > *:nth-child(3) { transition-delay: 0.16s; }
       .mc-dash.is-mounted > *:nth-child(4) { transition-delay: 0.24s; }
+      .mc-dash.is-mounted > *:nth-child(5) { transition-delay: 0.32s; }
 
-      /* ============ HERO — Tema Landing ============ */
       .mc-hero {
         position: relative;
         background: linear-gradient(135deg, #16213E 0%, #0F172A 55%, #7F1D1D 100%);
@@ -536,7 +767,6 @@ function DashboardStyles() {
         flex-shrink: 0;
       }
 
-      /* ============ STATS ============ */
       .mc-stats-grid {
         display: grid; gap: 1.1rem;
         grid-template-columns: repeat(1, 1fr);
@@ -589,17 +819,6 @@ function DashboardStyles() {
       }
       .mc-stat-card:hover .mc-stat-icon { transform: scale(1.1) rotate(-4deg); }
 
-      .mc-stat-trend {
-        display: inline-flex; align-items: center; gap: 0.2rem;
-        font-size: 0.68rem; font-weight: 700;
-        padding: 0.25rem 0.55rem;
-        border-radius: 999px;
-        letter-spacing: 0.02em;
-      }
-      .mc-stat-trend.up { background: rgba(16,185,129,0.12); color: #059669; }
-      .mc-stat-trend.flat { background: var(--background); color: var(--text-muted); }
-      .dark .mc-stat-trend.up { background: rgba(16,185,129,0.18); color: #34D399; }
-
       .mc-stat-label {
         font-size: 0.72rem; font-weight: 700;
         letter-spacing: 0.08em; text-transform: uppercase;
@@ -629,7 +848,6 @@ function DashboardStyles() {
         font-size: 0.74rem; color: var(--text-muted);
       }
 
-      /* ============ CHARTS ============ */
       .mc-charts-grid {
         display: grid; gap: 1.25rem;
         grid-template-columns: 1fr;
@@ -689,7 +907,6 @@ function DashboardStyles() {
         color: var(--text-muted); font-size: 0.88rem;
       }
 
-      /* Donut */
       .mc-donut-wrap { position: relative; }
       .mc-donut-center {
         position: absolute; top: 110px; left: 50%; transform: translate(-50%, -50%);
@@ -729,7 +946,6 @@ function DashboardStyles() {
         font-variant-numeric: tabular-nums;
       }
 
-      /* ============ RECENT ============ */
       .mc-recent-list { display: flex; flex-direction: column; }
       .mc-recent-item {
         display: flex; align-items: center; gap: 0.9rem;

@@ -4,37 +4,45 @@ import {
   Sparkles, Search, X, ShieldCheck, User,
   Filter, ShieldAlert, Hash,
   ChevronDown, UserX, UserCheck, ArrowUpRight,
-  Trash2, Key, Plus, Eye, EyeOff
+  Trash2, Key, Plus, Eye, EyeOff, GraduationCap, Briefcase, Crown, Code2
 } from "lucide-react";
 import { supabase } from "../lib/supabase";
 import { logActivity } from "../utils/logActivity";
-import { useAuthStore } from "../stores/authStore";
+import { useAuthStore, ROLES } from "../stores/authStore";
 
 /* ── Meta role ── */
 const roleMeta = {
-  super_admin: {
-    label: "Super Admin",
+  guru: {
+    label: "Guru",
+    color: "#0EA5E9",
+    bg: "rgba(14,165,233,0.1)",
+    border: "rgba(14,165,233,0.3)",
+    icon: GraduationCap,
+    desc: "Pengaju permintaan barang",
+  },
+  wakasek: {
+    label: "Wakasek",
+    color: "#D97706",
+    bg: "rgba(217,119,6,0.1)",
+    border: "rgba(217,119,6,0.3)",
+    icon: Briefcase,
+    desc: "Verifikasi & kelola inventaris",
+  },
+  kepsek: {
+    label: "Kepsek",
     color: "#8B5CF6",
     bg: "rgba(139,92,246,0.1)",
     border: "rgba(139,92,246,0.3)",
-    icon: ShieldAlert,
+    icon: Crown,
+    desc: "Menyetujui permintaan",
+  },
+  developer: {
+    label: "Developer",
+    color: "#10B981",
+    bg: "rgba(16,185,129,0.1)",
+    border: "rgba(16,185,129,0.3)",
+    icon: Code2,
     desc: "Akses penuh sistem",
-  },
-  admin: {
-    label: "Admin",
-    color: "#3B82F6",
-    bg: "rgba(59,130,246,0.1)",
-    border: "rgba(59,130,246,0.3)",
-    icon: ShieldCheck,
-    desc: "Kelola data & user",
-  },
-  viewer: {
-    label: "Viewer",
-    color: "#6B7280",
-    bg: "rgba(107,114,128,0.1)",
-    border: "rgba(107,114,128,0.3)",
-    icon: User,
-    desc: "Lihat data saja",
   },
 };
 
@@ -55,11 +63,18 @@ function getAvatar(name = "") {
 }
 
 const FILTERS = [
-  { key: "all", label: "Semua", icon: Filter },
-  { key: "super_admin", label: "Super Admin", icon: ShieldAlert },
-  { key: "admin", label: "Admin", icon: ShieldCheck },
-  { key: "viewer", label: "Viewer", icon: User },
-  { key: "inactive", label: "Nonaktif", icon: UserX },
+  { key: "all",       label: "Semua",     icon: Filter },
+  { key: "guru",      label: "Guru",      icon: GraduationCap },
+  { key: "wakasek",   label: "Wakasek",   icon: Briefcase },
+  { key: "kepsek",    label: "Kepsek",    icon: Crown },
+  { key: "developer", label: "Developer", icon: Code2 },
+  { key: "inactive",  label: "Nonaktif",  icon: UserX },
+];
+
+const ASSIGNABLE_ROLES = [
+  { value: "guru",    label: "Guru" },
+  { value: "wakasek", label: "Wakasek" },
+  { value: "kepsek",  label: "Kepsek" },
 ];
 
 export default function Users() {
@@ -74,7 +89,7 @@ export default function Users() {
   // Modal States
   const [modalType, setModalType] = useState(null); // 'add', 'password', 'delete'
   const [selectedUser, setSelectedUser] = useState(null);
-  const [formData, setFormData] = useState({ fullName: "", email: "", password: "", role: "viewer" });
+  const [formData, setFormData] = useState({ fullName: "", email: "", password: "", role: "guru" });
   const [showPassword, setShowPassword] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
@@ -98,7 +113,7 @@ export default function Users() {
 
   // ── Change Role + LOG ──
   const changeRole = async (row, role) => {
-    if (row.role === "super_admin") return alert("Role Super Admin terkunci!");
+    if (row.role === ROLES.DEVELOPER) return alert("Role Developer terkunci!");
     if (row.id === user?.id) return alert("Anda tidak bisa mengubah role sendiri!");
 
     setUpdating(row.id);
@@ -125,7 +140,7 @@ export default function Users() {
 
   // ── Toggle Active + LOG ──
   const toggleActive = async (row) => {
-    if (row.role === "super_admin") return alert("Akun Super Admin terkunci dan tidak bisa dinonaktifkan!");
+    if (row.role === ROLES.DEVELOPER) return alert("Akun Developer terkunci dan tidak bisa dinonaktifkan!");
     if (row.id === user?.id) return alert("Anda tidak bisa menonaktifkan akun sendiri!");
 
     const newStatus = !row.is_active;
@@ -168,7 +183,7 @@ export default function Users() {
       if (authError) throw authError;
 
       if (authData.user) {
-        // 2. Update role & status aktif (karena signUp defaultnya viewer & inactive)
+        // 2. Update role & status aktif (trigger defaultnya guru & inactive)
         const { error: profileError } = await supabase
           .from("profiles")
           .update({ role: formData.role, is_active: true })
@@ -185,7 +200,7 @@ export default function Users() {
       }
 
       setModalType(null);
-      setFormData({ fullName: "", email: "", password: "", role: "viewer" });
+      setFormData({ fullName: "", email: "", password: "", role: "guru" });
       await load();
     } catch (err) {
       setErrorMsg(err.message || "Gagal menambahkan user.");
@@ -257,7 +272,7 @@ export default function Users() {
   const filtered = useMemo(() => {
     return rows.filter(row => {
       if (filterRole === "inactive") {
-        if (row.is_active || row.role === "super_admin") return false;
+        if (row.is_active || row.role === ROLES.DEVELOPER) return false;
       } else if (filterRole !== "all") {
         if (row.role !== filterRole) return false;
       }
@@ -276,10 +291,11 @@ export default function Users() {
   const stats = useMemo(() => {
     return {
       total: rows.length,
-      super_admin: rows.filter(r => r.role === "super_admin").length,
-      admin: rows.filter(r => r.role === "admin").length,
-      viewer: rows.filter(r => r.role === "viewer").length,
-      inactive: rows.filter(r => !r.is_active && r.role !== "super_admin").length,
+      guru: rows.filter(r => r.role === ROLES.GURU).length,
+      wakasek: rows.filter(r => r.role === ROLES.WAKASEK).length,
+      kepsek: rows.filter(r => r.role === ROLES.KEPSEK).length,
+      developer: rows.filter(r => r.role === ROLES.DEVELOPER).length,
+      inactive: rows.filter(r => !r.is_active && r.role !== ROLES.DEVELOPER).length,
     };
   }, [rows]);
 
@@ -299,8 +315,8 @@ export default function Users() {
           </h1>
           <p className="mc-sub">Kelola role dan status aktif pengguna sistem.</p>
         </div>
-        <button 
-          className="mc-btn-primary" 
+        <button
+          className="mc-btn-primary"
           onClick={() => { setModalType("add"); setErrorMsg(""); }}
           style={{ alignSelf: "flex-start" }}
         >
@@ -311,10 +327,10 @@ export default function Users() {
       {/* ============ STAT SUMMARY ============ */}
       <div className="mc-stat-row">
         {[
-          { label: "Total User", value: stats.total, icon: UsersIcon, color: "#D4AF37" },
-          { label: "Super Admin", value: stats.super_admin, icon: ShieldAlert, color: "#8B5CF6" },
-          { label: "Admin", value: stats.admin, icon: ShieldCheck, color: "#3B82F6" },
-          { label: "Nonaktif", value: stats.inactive, icon: UserX, color: "#EF4444" },
+          { label: "Total User", value: stats.total,     icon: UsersIcon,       color: "#D4AF37" },
+          { label: "Guru",       value: stats.guru,      icon: GraduationCap,   color: "#0EA5E9" },
+          { label: "Wakasek",    value: stats.wakasek,   icon: Briefcase,       color: "#D97706" },
+          { label: "Kepsek",     value: stats.kepsek,    icon: Crown,           color: "#8B5CF6" },
         ].map((s, i) => (
           <div key={s.label} className="mc-stat-item" style={{ animationDelay: `${i * 0.06}s`, "--stat-accent": s.color }}>
             <span className="mc-stat-item-icon" style={{ background: `${s.color}15`, color: s.color }}>
@@ -381,7 +397,7 @@ export default function Users() {
             <p className="mc-empty-sub">
               {search || filterRole !== "all"
                 ? "Coba ubah kata kunci atau filter."
-                : "User baru harus dibuat melalui halaman Register atau dashboard Supabase."}
+                : "User baru harus dibuat melalui tombol Tambah User."}
             </p>
           </div>
         ) : (
@@ -397,13 +413,13 @@ export default function Users() {
               </thead>
               <tbody>
                 {filtered.map((row) => {
-                  const isSuper = row.role === "super_admin";
+                  const isDeveloper = row.role === ROLES.DEVELOPER;
                   const isSelf = user?.id === row.id;
                   const isUpdating = updating === row.id;
                   const avatar = getAvatar(row.full_name || "");
-                  const meta = roleMeta[row.role] || roleMeta.viewer;
+                  const meta = roleMeta[row.role] || roleMeta.guru;
                   const RoleIcon = meta.icon;
-                  const isActive = row.is_active || isSuper;
+                  const isActive = row.is_active || isDeveloper;
 
                   return (
                     <tr key={row.id} className={isUpdating ? "is-updating" : ""}>
@@ -425,7 +441,7 @@ export default function Users() {
                       </td>
                       <td>
                         <div className="mc-role-cell">
-                          {isSuper ? (
+                          {isDeveloper ? (
                             <span className="mc-role-badge" style={{ background: meta.bg, color: meta.color, borderColor: meta.border }}>
                               <RoleIcon size={12} />
                               {meta.label}
@@ -440,8 +456,9 @@ export default function Users() {
                                 className="mc-role-select"
                                 style={{ background: meta.bg, color: meta.color, borderColor: meta.border }}
                               >
-                                <option value="admin">Admin</option>
-                                <option value="viewer">Viewer</option>
+                                {ASSIGNABLE_ROLES.map(r => (
+                                  <option key={r.value} value={r.value}>{r.label}</option>
+                                ))}
                               </select>
                               <ChevronDown size={12} className="mc-role-arrow" />
                             </div>
@@ -456,7 +473,7 @@ export default function Users() {
                       </td>
                       <td className="text-right">
                         <div className="mc-action-group">
-                          {isSuper ? (
+                          {isDeveloper ? (
                             <span className="mc-action-locked"><Lock size={12} /> Terkunci</span>
                           ) : isSelf ? (
                             <span className="mc-action-self">Anda</span>
@@ -535,8 +552,9 @@ export default function Users() {
                 <div className="mc-form-group">
                   <label>Role</label>
                   <select value={formData.role} onChange={e => setFormData({...formData, role: e.target.value})}>
-                    <option value="admin">Admin</option>
-                    <option value="viewer">Viewer</option>
+                    {ASSIGNABLE_ROLES.map(r => (
+                      <option key={r.value} value={r.value}>{r.label}</option>
+                    ))}
                   </select>
                 </div>
                 <div className="mc-modal-footer">
@@ -572,7 +590,7 @@ export default function Users() {
             {modalType === "delete" && (
               <div className="mc-modal-body">
                 <p className="mc-modal-desc">
-                  Apakah Anda yakin ingin menghapus user <strong>{selectedUser?.full_name}</strong>? 
+                  Apakah Anda yakin ingin menghapus user <strong>{selectedUser?.full_name}</strong>?
                   Tindakan ini tidak dapat dibatalkan.
                 </p>
                 <div className="mc-modal-footer">
@@ -594,8 +612,9 @@ export default function Users() {
           <p className="mc-info-title">Catatan Penting</p>
           <ul className="mc-info-list">
             <li>User baru yang ditambahkan lewat tombol <strong>Tambah User</strong> akan otomatis aktif.</li>
-            <li>Akun <strong>Super Admin</strong> terkunci penuh — role, status, dan password tidak dapat diubah dari sini.</li>
+            <li>Akun <strong>Developer</strong> terkunci penuh — role, status, dan password tidak dapat diubah dari sini.</li>
             <li>Anda tidak dapat mengubah role atau menonaktifkan <strong>akun sendiri</strong>.</li>
+            <li>Role <strong>Developer</strong> tidak dapat di-assign lewat UI. Hubungi developer lewat SQL/dashboard Supabase bila perlu menambah developer baru.</li>
           </ul>
         </div>
       </div>
@@ -609,8 +628,6 @@ export default function Users() {
 function UsersStyles() {
   return (
     <style>{`
-      /* ... (Gunakan CSS sebelumnya, lalu tambahkan CSS Modal di bagian bawah ini) ... */
-      
       .mc-users {
         width: 100%; max-width: 100%; display: flex; flex-direction: column; gap: 1.25rem; padding-bottom: 2.5rem; position: relative;
       }
@@ -647,10 +664,10 @@ function UsersStyles() {
       .mc-btn-primary { display: inline-flex; align-items: center; gap: 0.4rem; padding: 0.6rem 1rem; border-radius: 10px; font-size: 0.82rem; font-weight: 700; text-decoration: none; border: 1.5px solid transparent; cursor: pointer; transition: all 0.25s; white-space: nowrap; font-family: inherit; background: linear-gradient(135deg, var(--gold) 0%, var(--maroon-light) 100%); color: white; box-shadow: 0 4px 16px -4px color-mix(in srgb, var(--gold) 50%, transparent); position: relative; overflow: hidden; }
       .mc-btn-primary svg { color: white !important; stroke: white !important; }
       .mc-btn-primary:hover { transform: translateY(-2px); box-shadow: 0 12px 28px -6px color-mix(in srgb, var(--gold) 60%, transparent); filter: brightness(1.1); }
-      
+
       .mc-btn-secondary { display: inline-flex; align-items: center; gap: 0.4rem; padding: 0.6rem 1rem; border-radius: 10px; font-size: 0.82rem; font-weight: 700; border: 1.5px solid var(--border); cursor: pointer; transition: all 0.25s; font-family: inherit; background: var(--surface); color: var(--text-main); }
       .mc-btn-secondary:hover { background: var(--gold-soft); border-color: var(--gold); color: var(--gold); }
-      
+
       .mc-btn-danger { display: inline-flex; align-items: center; gap: 0.4rem; padding: 0.6rem 1rem; border-radius: 10px; font-size: 0.82rem; font-weight: 700; border: 1.5px solid rgba(239,68,68,0.3); cursor: pointer; transition: all 0.25s; font-family: inherit; background: var(--surface); color: #EF4444; }
       .mc-btn-danger:hover { background: rgba(239,68,68,0.08); border-color: #EF4444; transform: translateY(-1px); }
 
@@ -728,7 +745,7 @@ function UsersStyles() {
       .mc-icon-btn { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; border-radius: 8px; border: 1px solid var(--border); background: var(--background); color: var(--text-muted); cursor: pointer; transition: all 0.2s; }
       .mc-icon-btn:hover { border-color: var(--gold); color: var(--gold); background: var(--gold-soft); transform: translateY(-1px); }
       .mc-icon-btn.danger:hover { border-color: #EF4444; color: #EF4444; background: rgba(239,68,68,0.08); }
-      
+
       .mc-action-btn { display: inline-flex; align-items: center; justify-content: center; gap: 0.35rem; padding: 0.4rem 0.8rem; border-radius: 8px; font-size: 0.75rem; font-weight: 700; border: 1px solid; cursor: pointer; transition: all 0.25s; white-space: nowrap; background: transparent; font-family: inherit; position: relative; overflow: hidden; }
       .mc-action-btn.danger { color: #DC2626; border-color: rgba(239,68,68,0.3); }
       .mc-action-btn.danger:hover { background: rgba(239,68,68,0.08); border-color: #EF4444; transform: translateY(-1px); }
@@ -763,7 +780,7 @@ function UsersStyles() {
       .mc-pw-toggle:hover { color: var(--text-main); }
       .mc-modal-footer { display: flex; justify-content: flex-end; gap: 0.5rem; padding-top: 1rem; border-top: 1px solid var(--border); margin-top: 0.5rem; }
 
-      /* ============ SKELETON & EMPTY & INFO (Sama seperti sebelumnya) ============ */
+      /* ============ SKELETON & EMPTY & INFO ============ */
       .mc-skeleton { padding: 0; } .mc-skel-head { height: 44px; background: var(--background); border-bottom: 1px solid var(--border); animation: pulse 1.5s ease-in-out infinite; } .mc-skel-row { height: 68px; background: var(--surface); border-bottom: 1px solid var(--border); animation: pulse 1.5s ease-in-out infinite; } .mc-skel-row:last-child { border-bottom: none; } @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.5; } }
       .mc-empty { position: relative; padding: 3rem 1.5rem; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 0.5rem; overflow: hidden; } .mc-empty-glow { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); width: 300px; height: 300px; background: radial-gradient(circle, color-mix(in srgb, var(--gold) 15%, transparent) 0%, transparent 70%); filter: blur(40px); opacity: 0.6; pointer-events: none; animation: empty-pulse 4s ease-in-out infinite; } @keyframes empty-pulse { 0%, 100% { opacity: 0.4; transform: translate(-50%, -50%) scale(1); } 50% { opacity: 0.7; transform: translate(-50%, -50%) scale(1.1); } } .mc-empty-icon { position: relative; z-index: 1; width: 68px; height: 68px; border-radius: 50%; background: var(--background); border: 1px solid var(--border); color: var(--text-muted); display: flex; align-items: center; justify-content: center; margin-bottom: 0.5rem; animation: icon-float 3s ease-in-out infinite; } @keyframes icon-float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-6px); } } .mc-empty-title { position: relative; z-index: 1; font-family: 'Playfair Display', Georgia, serif; font-weight: 700; font-size: 1rem; color: var(--text-main); } .mc-empty-sub { position: relative; z-index: 1; font-size: 0.85rem; color: var(--text-muted); max-width: 360px; } .mc-empty-btn { position: relative; z-index: 1; margin-top: 0.75rem; padding: 0.5rem 1rem; border-radius: 8px; background: var(--gold-soft); color: var(--gold); border: 1px solid color-mix(in srgb, var(--gold) 40%, transparent); font-weight: 600; font-size: 0.8rem; cursor: pointer; transition: all 0.2s; font-family: inherit; } .mc-empty-btn:hover { background: var(--gold); color: white; transform: translateY(-1px); box-shadow: 0 4px 16px -4px color-mix(in srgb, var(--gold) 50%, transparent); }
       .mc-info-panel { display: flex; gap: 0.85rem; background: var(--gold-soft); border: 1px solid color-mix(in srgb, var(--gold) 40%, transparent); border-radius: 14px; padding: 1rem 1.25rem; position: relative; overflow: hidden; } .mc-info-panel::before { content: ''; position: absolute; top: 0; left: 0; right: 0; height: 2px; background: linear-gradient(90deg, transparent, var(--gold), transparent); opacity: 0.7; } .mc-info-icon { width: 38px; height: 38px; border-radius: 10px; background: linear-gradient(135deg, var(--gold) 0%, var(--maroon-light) 100%); color: white; display: flex; align-items: center; justify-content: center; flex-shrink: 0; box-shadow: 0 4px 12px -2px color-mix(in srgb, var(--gold) 50%, transparent); } .mc-info-body { flex: 1; min-width: 0; } .mc-info-title { font-family: 'Playfair Display', Georgia, serif; font-weight: 800; font-size: 0.9rem; color: var(--text-main); margin-bottom: 0.4rem; } .mc-info-list { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 0.3rem; } .mc-info-list li { font-size: 0.8rem; color: var(--text-muted); line-height: 1.55; padding-left: 1rem; position: relative; } .mc-info-list li::before { content: '•'; position: absolute; left: 0; color: var(--gold); font-weight: 900; } .mc-info-list strong { color: var(--text-main); font-weight: 700; }

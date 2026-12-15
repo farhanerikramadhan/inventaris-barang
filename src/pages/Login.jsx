@@ -39,16 +39,14 @@ export default function Login() {
     try {
       await login(email, password);
       navigate("/dashboard");
-    } catch (err) {
+        } catch (err) {
       const msg = err.message || "";
       if (msg.includes("Invalid login")) {
         setError("Email atau password salah. Silakan coba lagi.");
-      } else if (msg.includes("Email not confirmed")) {
-        setError("Email belum diverifikasi. Cek inbox Anda atau hubungi admin.");
       } else {
         setError(msg || "Gagal masuk. Silakan coba lagi.");
       }
-    } finally {
+    }finally {
       setLoading(false);
     }
   };

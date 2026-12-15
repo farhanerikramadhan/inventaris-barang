@@ -1,8 +1,7 @@
-
 import { useEffect } from "react";
 import { Routes, Route, Navigate } from "react-router-dom";
 
-import { useAuthStore } from "./stores/authStore";
+import { useAuthStore, ROLES } from "./stores/authStore";
 import { useThemeStore } from "./stores/themeStore";
 
 import ProtectedRoute from "./components/layout/ProtectedRoute";
@@ -24,6 +23,10 @@ import Print from "./pages/Print";
 import Reports from "./pages/Reports";
 import ReportsPrint from "./pages/ReportsPrint";
 
+import Requests from "./pages/Requests";
+import RequestDetailPage from "./pages/RequestDetailPage";
+import Approvals from "./pages/Approvals";
+
 export default function App() {
   const init = useAuthStore((s) => s.init);
 
@@ -34,50 +37,67 @@ export default function App() {
 
   return (
     <Routes>
-      {/* PUBLIC ROUTES */}
+      {/* PUBLIC */}
       <Route path="/" element={<Landing />} />
       <Route path="/login" element={<Login />} />
       <Route path="/register" element={<Register />} />
 
-      {/* SEMUA ROLE: SUPER ADMIN, ADMIN, VIEWER */}
+      {/* SEMUA ROLE LOGIN — Scan, Barang, Detail */}
       <Route
         element={
           <ProtectedRoute
-            allowedRoles={["super_admin", "admin", "viewer"]}
+            allowedRoles={[ROLES.GURU, ROLES.WAKASEK, ROLES.KEPSEK, ROLES.DEVELOPER]}
+          />
+        }
+      >
+        <Route element={<AppLayout />}>
+          <Route path="/scan" element={<Scan />} />
+          <Route path="/items" element={<Items />} />
+          <Route path="/items/:id" element={<ItemDetailPage />} />
+          <Route path="/units/:id" element={<UnitDetailPage />} />
+          <Route path="/requests/:id" element={<RequestDetailPage />} />
+        </Route>
+      </Route>
+
+      {/* WAKASEK / KEPSEK / DEVELOPER — Dashboard, Print, Laporan, Approval, Semua Permintaan */}
+      <Route
+        element={
+          <ProtectedRoute
+            allowedRoles={[ROLES.WAKASEK, ROLES.KEPSEK, ROLES.DEVELOPER]}
           />
         }
       >
         <Route element={<AppLayout />}>
           <Route path="/dashboard" element={<Dashboard />} />
-          <Route path="/scan" element={<Scan />} />
           <Route path="/print" element={<Print />} />
           <Route path="/reports" element={<Reports />} />
+          <Route path="/requests/all" element={<Requests all />} />
+          <Route path="/approvals" element={<Approvals />} />
         </Route>
       </Route>
 
-      {/* ADMIN DAN SUPER ADMIN */}
+      {/* WAKASEK / DEVELOPER — Master Data */}
       <Route
         element={
-          <ProtectedRoute allowedRoles={["super_admin", "admin"]} />
+          <ProtectedRoute allowedRoles={[ROLES.WAKASEK, ROLES.DEVELOPER]} />
         }
       >
         <Route element={<AppLayout />}>
-          <Route path="/items" element={<Items />} />
-          <Route path="/items/:id" element={<ItemDetailPage />} />
-          <Route path="/units/:id" element={<UnitDetailPage />} />
-
           <Route path="/categories" element={<Categories />} />
           <Route path="/locations" element={<Locations />} />
           <Route path="/activity" element={<ActivityLog />} />
         </Route>
       </Route>
 
-      {/* SUPER ADMIN SAJA */}
-      <Route
-        element={
-          <ProtectedRoute allowedRoles={["super_admin"]} />
-        }
-      >
+      {/* GURU — Permintaan Saya */}
+      <Route element={<ProtectedRoute allowedRoles={[ROLES.GURU]} />}>
+        <Route element={<AppLayout />}>
+          <Route path="/requests" element={<Requests />} />
+        </Route>
+      </Route>
+
+      {/* DEVELOPER — Kelola User */}
+      <Route element={<ProtectedRoute allowedRoles={[ROLES.DEVELOPER]} />}>
         <Route element={<AppLayout />}>
           <Route path="/users" element={<Users />} />
         </Route>

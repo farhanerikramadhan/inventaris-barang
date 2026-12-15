@@ -1,6 +1,6 @@
 /* ============================================================
    SHARED MODAL STYLES
-   Digunakan oleh: AddUnitModal, StockInForm, StockOutForm, DeleteUnitModal
+      Digunakan oleh: AddUnitModal, DeleteUnitModal, RequestForm
    Import di komponen: import "../../styles/modal.css";
 ============================================================ */
 

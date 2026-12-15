@@ -2,13 +2,13 @@ import { useState, useEffect } from "react";
 import { supabase } from "../../lib/supabase";
 import { logActivity } from "../../utils/logActivity";
 import { buildUnitCode } from "../../utils/unitCodeGenerator";
-import { 
-  Plus, Boxes, X, Hash, AlertCircle, Lightbulb, 
+import {
+  Plus, Boxes, X, Hash, AlertCircle, Lightbulb,
   CheckCircle2, Loader2, Package, ListChecks
 } from "lucide-react";
 
-export default function AddUnitModal({ 
-  item, lastUnitNumber, itemName, locationName, onClose, onSuccess 
+export default function AddUnitModal({
+  item, lastUnitNumber, itemName, locationName, onClose, onSuccess
 }) {
   const [qty, setQty] = useState(1);
   const [notes, setNotes] = useState("");
@@ -39,18 +39,21 @@ export default function AddUnitModal({
       const unitsToInsert = [];
       for (let i = 0; i < qty; i++) {
         const num = lastUnitNumber + 1 + i;
-        const code = buildUnitCode(itemName, locationName, num);
+        const code = buildUnitCode(item.id, itemName, locationName, num);
         unitsToInsert.push({
           item_id: item.id,
           unit_number: num,
           unit_code: code,
           condition: "baik",
           status: "active",
+          location_id: item.location_id || null,
           notes: notes || null,
         });
       }
 
-      const { error: insErr } = await supabase.from("item_units").insert(unitsToInsert);
+      const { error: insErr } = await supabase
+        .from("item_units")
+        .insert(unitsToInsert);
       if (insErr) throw insErr;
 
       await logActivity({
@@ -70,12 +73,22 @@ export default function AddUnitModal({
   };
 
   // ── Preview kode ──
-  const previewFirst = buildUnitCode(itemName, locationName, lastUnitNumber + 1);
-  const previewLast = buildUnitCode(itemName, locationName, lastUnitNumber + Math.max(qty, 1));
-  const unitNumbers = Array.from({ length: Math.min(qty, 10) }, (_, i) => lastUnitNumber + 1 + i);
+  const previewFirst = buildUnitCode(
+    item.id, itemName, locationName, lastUnitNumber + 1
+  );
+  const previewLast = buildUnitCode(
+    item.id, itemName, locationName, lastUnitNumber + Math.max(qty, 1)
+  );
+  const unitNumbers = Array.from(
+    { length: Math.min(qty, 10) },
+    (_, i) => lastUnitNumber + 1 + i
+  );
 
   return (
-    <div className="mc-modal-backdrop" onClick={(e) => e.target === e.currentTarget && !saving && onClose?.()}>
+    <div
+      className="mc-modal-backdrop"
+      onClick={(e) => e.target === e.currentTarget && !saving && onClose?.()}
+    >
       <form onSubmit={handleSubmit} className="mc-modal" onClick={(e) => e.stopPropagation()}>
         <AddUnitStyles />
 
@@ -113,7 +126,6 @@ export default function AddUnitModal({
             </div>
           )}
 
-          {/* Info hint */}
           <div className="mc-modal-hint">
             <div className="mc-modal-hint-icon">
               <Lightbulb size={14} />
@@ -124,7 +136,6 @@ export default function AddUnitModal({
             </p>
           </div>
 
-          {/* Jumlah */}
           <div className="mc-field">
             <label className="mc-label">
               <ListChecks size={13} />
@@ -133,7 +144,7 @@ export default function AddUnitModal({
             <div className="mc-qty-wrap">
               <button
                 type="button"
-                onClick={() => setQty(q => Math.max(1, q - 1))}
+                onClick={() => setQty((q) => Math.max(1, q - 1))}
                 disabled={qty <= 1 || saving}
                 className="mc-qty-btn"
               >
@@ -153,7 +164,7 @@ export default function AddUnitModal({
               />
               <button
                 type="button"
-                onClick={() => setQty(q => Math.min(100, q + 1))}
+                onClick={() => setQty((q) => Math.min(100, q + 1))}
                 disabled={qty >= 100 || saving}
                 className="mc-qty-btn"
               >
@@ -163,7 +174,6 @@ export default function AddUnitModal({
             <p className="mc-field-hint">Maksimal 100 unit per penambahan</p>
           </div>
 
-          {/* Preview kode */}
           <div className="mc-preview">
             <p className="mc-preview-label">
               <Hash size={11} /> Preview Kode Unit
@@ -177,7 +187,7 @@ export default function AddUnitModal({
                   <div key={num} className="mc-preview-item">
                     <span className="mc-preview-num">#{num}</span>
                     <span className="mc-preview-code-sm">
-                      {buildUnitCode(itemName, locationName, num)}
+                      {buildUnitCode(item.id, itemName, locationName, num)}
                     </span>
                     {i === unitNumbers.length - 1 && qty > 10 && (
                       <span className="mc-preview-more">+{qty - 10} lagi</span>
@@ -188,7 +198,6 @@ export default function AddUnitModal({
             )}
           </div>
 
-          {/* Notes */}
           <div className="mc-field">
             <label className="mc-label">
               Catatan <span className="mc-label-optional">(Opsional)</span>
@@ -246,7 +255,6 @@ export default function AddUnitModal({
     </div>
   );
 }
-
 /* ============================================================
    Styles
 ============================================================ */

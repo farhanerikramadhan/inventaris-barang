@@ -1,6 +1,15 @@
 import { create } from "zustand";
 import { supabase } from "../lib/supabase";
 
+export const ROLES = {
+  GURU: "guru",
+  WAKASEK: "wakasek",
+  KEPSEK: "kepsek",
+  DEVELOPER: "developer",
+};
+
+export const ALL_ROLES = Object.values(ROLES);
+
 export const useAuthStore = create((set, get) => ({
   user: null,
   profile: null,
@@ -29,7 +38,6 @@ export const useAuthStore = create((set, get) => ({
 
     supabase.auth.onAuthStateChange((_event, session) => {
       if (session?.user) {
-        // Ambil profil setelah callback autentikasi selesai.
         Promise.resolve().then(() => get().fetchProfile(session.user));
       } else {
         set({ user: null, profile: null, loading: false });
@@ -80,20 +88,18 @@ export const useAuthStore = create((set, get) => ({
         set({ user: null, profile: null, loading: false });
 
         throw new Error(
-          "Akun Anda belum disetujui Super Admin. Silakan hubungi admin."
+          "Akun Anda belum disetujui Developer. Silakan hubungi developer."
         );
       }
 
       return data;
     } catch (error) {
-      // Jangan mempertahankan sesi jika profil gagal dibaca.
       await supabase.auth.signOut();
       set({ user: null, profile: null, loading: false });
       throw error;
     }
   },
 
-  // REGISTER: profil dibuat otomatis oleh trigger Supabase
   register: async (email, password, fullName) => {
     const { data, error } = await supabase.auth.signUp({
       email: email.trim(),
@@ -114,7 +120,6 @@ export const useAuthStore = create((set, get) => ({
       throw new Error("Gagal membuat akun.");
     }
 
-    // Tidak perlu insert ke profiles karena sudah ditangani trigger.
     if (data.session) {
       await supabase.auth.signOut();
     }
@@ -124,9 +129,7 @@ export const useAuthStore = create((set, get) => ({
 
   logout: async () => {
     const { error } = await supabase.auth.signOut();
-
     if (error) throw error;
-
     set({ user: null, profile: null, loading: false });
   },
 

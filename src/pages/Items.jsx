@@ -5,15 +5,17 @@ import {
   ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight,
   Command, Filter, SlidersHorizontal, RotateCcw,
   ArrowUpDown, ChevronDown, ChevronUp,
-  LayoutGrid, ArrowUpRight, Activity
+  LayoutGrid, ArrowUpRight, Activity, PackagePlus
 } from "lucide-react";
-import { useAuthStore } from "../stores/authStore";
+import { useAuthStore, ROLES } from "../stores/authStore";
 import { useItems } from "../hooks/useItems";
+import { useRequests } from "../hooks/useRequests";
 import { supabase } from "../lib/supabase";
 import ItemTable from "../components/items/ItemTable";
 import ItemForm from "../components/items/ItemForm";
 import ImportCSV from "../components/items/ImportCSV";
 import DeleteItemModal from "../components/items/DeleteItemModal";
+import RequestForm from "../components/requests/RequestForm";
 
 const PAGE_SIZE = 10;
 
@@ -35,18 +37,22 @@ function getRusakCount(item) {
 
 export default function Items() {
   const { hasRole } = useAuthStore();
-  const canWrite = hasRole("super_admin", "admin");
+  const canWrite = hasRole(ROLES.DEVELOPER, ROLES.WAKASEK);
+  const canRequest = hasRole(ROLES.GURU, ROLES.WAKASEK, ROLES.KEPSEK, ROLES.DEVELOPER);
 
   const [search, setSearch] = useState("");
   const [showForm, setShowForm] = useState(false);
   const [editing, setEditing] = useState(null);
   const [showImport, setShowImport] = useState(false);
+  const [showNewRequest, setShowNewRequest] = useState(false); // mode bebas (barang baru)
+  const [requestPrefill, setRequestPrefill] = useState(null);   // mode fixed (per barang)
   const [page, setPage] = useState(1);
   const [mounted, setMounted] = useState(false);
   const searchRef = useRef(null);
   const tableRef = useRef(null);
 
-  // ── Filter state ──
+  const { createRequest } = useRequests({ onlyMine: false });
+
   const [filterCategory, setFilterCategory] = useState("all");
   const [filterLocation, setFilterLocation] = useState("all");
   const [filterCondition, setFilterCondition] = useState("all");
@@ -89,7 +95,6 @@ export default function Items() {
     return () => window.removeEventListener("keydown", handler);
   }, []);
 
-  // ── Filter Logic ──
   const filteredItems = useMemo(() => {
     return items.filter(it => {
       if (filterCategory !== "all" && it.category_id !== filterCategory) return false;
@@ -103,13 +108,11 @@ export default function Items() {
       if (filterCondition === "has_damage" && rusakCount === 0) return false;
       if (filterCondition === "no_damage" && rusakCount > 0) return false;
 
-      // ✅ Filter Status (Dipinjam)
       if (filterStatus !== "all") {
         const statusSummary = it.status_summary || {};
         if (filterStatus === "dipinjam" && !statusSummary.dipinjam) return false;
         if (filterStatus === "active" && !statusSummary.active) return false;
       }
-
       return true;
     });
   }, [items, filterCategory, filterLocation, filterCondition, filterUnit, filterStatus]);
@@ -157,27 +160,34 @@ export default function Items() {
   };
 
   const activeFilterCount = [
-    filterCategory !== "all",
-    filterLocation !== "all",
-    filterCondition !== "all",
-    filterUnit !== "all",
-    filterStatus !== "all",
+    filterCategory !== "all", filterLocation !== "all",
+    filterCondition !== "all", filterUnit !== "all", filterStatus !== "all",
   ].filter(Boolean).length;
 
   const resetFilters = () => {
-    setFilterCategory("all");
-    setFilterLocation("all");
-    setFilterCondition("all");
-    setFilterUnit("all");
-    setFilterStatus("all");
-    setSearch("");
-    setPage(1);
+    setFilterCategory("all"); setFilterLocation("all");
+    setFilterCondition("all"); setFilterUnit("all");
+    setFilterStatus("all"); setSearch(""); setPage(1);
   };
 
   const openAdd = () => { setEditing(null); setShowForm(true); };
-
-  const handleDeleteClick = (item) => { setConfirmDelete(item); };
+  const handleDeleteClick = (item) => setConfirmDelete(item);
   const handleEditClick = (item) => { setEditing(item); setShowForm(true); };
+
+  // Handler: ajukan penambahan untuk barang tertentu (fixed item)
+  const handleRequestClick = (item) => {
+    setRequestPrefill({
+      target_location_id: "",     // user yang pilih kelas
+      purpose: `Penambahan ${item.name}`,
+      items: [{ item_name: item.name, quantity: 1 }],
+      lockItems: true,            // barang fixed, user isi kelas + jumlah
+    });
+  };
+
+  // Handler: ajukan barang baru (bebas)
+  const handleRequestNew = () => {
+    setShowNewRequest(true);
+  };
 
   return (
     <div className={`mc-items ${mounted ? "is-mounted" : ""}`}>
@@ -190,12 +200,18 @@ export default function Items() {
           <h1 className="mc-title"><span className="mc-title-icon"><Box size={22} /></span>Daftar Barang</h1>
           <p className="mc-sub">Kelola data inventaris induk dan unit fisik barang sekolah.</p>
         </div>
-        {canWrite && (
-          <div className="mc-head-actions">
-            <button onClick={() => setShowImport(true)} className="mc-btn-secondary"><Upload size={16} /> Import CSV</button>
-            <button onClick={openAdd} className="mc-btn-primary"><Plus size={16} /> Tambah Barang</button>
-          </div>
-        )}
+        <div className="mc-head-actions">
+          {canWrite && (
+            <button onClick={() => setShowImport(true)} className="mc-btn-secondary">
+              <Upload size={16} /> Import CSV
+            </button>
+          )}
+          {canRequest && (
+            <button onClick={handleRequestNew} className="mc-btn-primary">
+              <PackagePlus size={16} /> Ajukan Barang Baru
+            </button>
+          )}
+        </div>
       </div>
 
       {/* STAT SUMMARY */}
@@ -216,7 +232,7 @@ export default function Items() {
         </div>
       )}
 
-      {/* SEARCH & FILTER TOGGLE */}
+      {/* SEARCH & FILTER */}
       <div className="mc-search-row">
         <div className="mc-search-wrap">
           <div className="mc-search-glow" />
@@ -232,25 +248,18 @@ export default function Items() {
         </button>
       </div>
 
-      {/* ✅ FILTER PANEL BARU (RAPIH) */}
+      {/* FILTER PANEL */}
       {showFilters && (
         <div className="mc-filter-panel">
-          {/* Panel Header */}
           <div className="mc-filter-panel-head">
-            <div className="mc-filter-panel-title">
-              <Filter size={14} /> Filter & Urutkan
-            </div>
-            <button onClick={() => setShowFilters(false)} className="mc-filter-panel-close">
-              <X size={16} />
-            </button>
+            <div className="mc-filter-panel-title"><Filter size={14} /> Filter & Urutkan</div>
+            <button onClick={() => setShowFilters(false)} className="mc-filter-panel-close"><X size={16} /></button>
           </div>
 
           <div className="mc-filter-content">
-            {/* KELOMPOK FILTER */}
             <div className="mc-filter-group">
               <span className="mc-filter-group-label">Penyaringan Data</span>
               <div className="mc-filter-grid">
-                
                 <div className="mc-filter-field">
                   <label><Tag size={12} /> Kategori</label>
                   <select value={filterCategory} onChange={(e) => setFilterCategory(e.target.value)} className="mc-filter-select">
@@ -258,7 +267,6 @@ export default function Items() {
                     {categories.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
                   </select>
                 </div>
-
                 <div className="mc-filter-field">
                   <label><MapPin size={12} /> Lokasi</label>
                   <select value={filterLocation} onChange={(e) => setFilterLocation(e.target.value)} className="mc-filter-select">
@@ -266,7 +274,6 @@ export default function Items() {
                     {locations.map(l => <option key={l.id} value={l.id}>{l.name}</option>)}
                   </select>
                 </div>
-
                 <div className="mc-filter-field">
                   <label><Activity size={12} /> Status</label>
                   <select value={filterStatus} onChange={(e) => setFilterStatus(e.target.value)} className="mc-filter-select">
@@ -275,7 +282,6 @@ export default function Items() {
                     <option value="dipinjam">Sedang Dipinjam</option>
                   </select>
                 </div>
-
                 <div className="mc-filter-field">
                   <label><AlertTriangle size={12} /> Kondisi</label>
                   <select value={filterCondition} onChange={(e) => setFilterCondition(e.target.value)} className="mc-filter-select">
@@ -284,7 +290,6 @@ export default function Items() {
                     <option value="no_damage">Semua Baik</option>
                   </select>
                 </div>
-
                 <div className="mc-filter-field">
                   <label><Box size={12} /> Unit Fisik</label>
                   <select value={filterUnit} onChange={(e) => setFilterUnit(e.target.value)} className="mc-filter-select">
@@ -293,11 +298,9 @@ export default function Items() {
                     <option value="no_unit">Belum Punya</option>
                   </select>
                 </div>
-
               </div>
             </div>
 
-            {/* KELOMPOK URUTAN */}
             <div className="mc-filter-group">
               <span className="mc-filter-group-label">Urutan Tampilan</span>
               <div className="mc-sort-wrapper">
@@ -310,11 +313,7 @@ export default function Items() {
                       <option value="location">Lokasi</option>
                       <option value="units">Jumlah Unit</option>
                     </select>
-                    <button 
-                      onClick={() => setSortDir(sortDir === "asc" ? "desc" : "asc")} 
-                      className="mc-sort-dir"
-                      title={sortDir === "asc" ? "Menaik (A-Z)" : "Menurun (Z-A)"}
-                    >
+                    <button onClick={() => setSortDir(sortDir === "asc" ? "desc" : "asc")} className="mc-sort-dir" title={sortDir === "asc" ? "Menaik (A-Z)" : "Menurun (Z-A)"}>
                       {sortDir === "asc" ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
                     </button>
                   </div>
@@ -323,36 +322,22 @@ export default function Items() {
             </div>
           </div>
 
-          {/* CHIP FILTER AKTIF */}
           {activeFilterCount > 0 && (
             <div className="mc-active-filters-wrap">
               <div className="mc-active-filters">
                 <span className="mc-active-label">Filter Aktif:</span>
-                {filterCategory !== "all" && (
-                  <span className="mc-filter-chip"><Tag size={10} /> {categories.find(c => c.id === filterCategory)?.name || "Kategori"}<button onClick={() => setFilterCategory("all")}><X size={10} /></button></span>
-                )}
-                {filterLocation !== "all" && (
-                  <span className="mc-filter-chip"><MapPin size={10} /> {locations.find(l => l.id === filterLocation)?.name || "Lokasi"}<button onClick={() => setFilterLocation("all")}><X size={10} /></button></span>
-                )}
-                {filterStatus !== "all" && (
-                  <span className="mc-filter-chip"><Activity size={10} /> {filterStatus === "dipinjam" ? "Dipinjam" : "Aktif"}<button onClick={() => setFilterStatus("all")}><X size={10} /></button></span>
-                )}
-                {filterCondition !== "all" && (
-                  <span className="mc-filter-chip"><AlertTriangle size={10} /> {filterCondition === "has_damage" ? "Ada Kerusakan" : "Semua Baik"}<button onClick={() => setFilterCondition("all")}><X size={10} /></button></span>
-                )}
-                {filterUnit !== "all" && (
-                  <span className="mc-filter-chip"><Box size={10} /> {filterUnit === "has_unit" ? "Punya Unit" : "Belum Punya"}<button onClick={() => setFilterUnit("all")}><X size={10} /></button></span>
-                )}
+                {filterCategory !== "all" && (<span className="mc-filter-chip"><Tag size={10} /> {categories.find(c => c.id === filterCategory)?.name || "Kategori"}<button onClick={() => setFilterCategory("all")}><X size={10} /></button></span>)}
+                {filterLocation !== "all" && (<span className="mc-filter-chip"><MapPin size={10} /> {locations.find(l => l.id === filterLocation)?.name || "Lokasi"}<button onClick={() => setFilterLocation("all")}><X size={10} /></button></span>)}
+                {filterStatus !== "all" && (<span className="mc-filter-chip"><Activity size={10} /> {filterStatus === "dipinjam" ? "Dipinjam" : "Aktif"}<button onClick={() => setFilterStatus("all")}><X size={10} /></button></span>)}
+                {filterCondition !== "all" && (<span className="mc-filter-chip"><AlertTriangle size={10} /> {filterCondition === "has_damage" ? "Ada Kerusakan" : "Semua Baik"}<button onClick={() => setFilterCondition("all")}><X size={10} /></button></span>)}
+                {filterUnit !== "all" && (<span className="mc-filter-chip"><Box size={10} /> {filterUnit === "has_unit" ? "Punya Unit" : "Belum Punya"}<button onClick={() => setFilterUnit("all")}><X size={10} /></button></span>)}
               </div>
-              <button onClick={resetFilters} className="mc-reset-btn">
-                <RotateCcw size={12} /> Reset Semua
-              </button>
+              <button onClick={resetFilters} className="mc-reset-btn"><RotateCcw size={12} /> Reset Semua</button>
             </div>
           )}
         </div>
       )}
 
-      {/* ERROR MEMUAT DATA */}
       {error && (
         <div className="mc-empty" role="alert">
           <div className="mc-empty-icon"><AlertTriangle size={36} /></div>
@@ -362,22 +347,29 @@ export default function Items() {
         </div>
       )}
 
-      {/* KONTEN */}
       {error ? null : loading && items.length === 0 ? (
         <div className="mc-skeleton"><div className="mc-skel-head" />{[...Array(5)].map((_, i) => <div key={i} className="mc-skel-row" style={{ animationDelay: `${i * 0.06}s` }} />)}</div>
       ) : sortedItems.length === 0 ? (
         <div className="mc-empty">
           <div className="mc-empty-glow" /><div className="mc-empty-icon"><PackageSearch size={40} /></div>
           <h3 className="mc-empty-title">{(search || activeFilterCount > 0) ? "Tidak ada hasil" : "Belum ada data barang"}</h3>
-          <p className="mc-empty-sub">{(search || activeFilterCount > 0) ? "Tidak ditemukan barang cocok dengan filter." : "Silakan tambahkan barang baru."}</p>
+          <p className="mc-empty-sub">{(search || activeFilterCount > 0) ? "Tidak ditemukan barang cocok dengan filter." : "Ajukan barang baru atau import CSV untuk memulai."}</p>
           {(search || activeFilterCount > 0) ? (
             <button onClick={resetFilters} className="mc-empty-btn">Reset filter</button>
-          ) : canWrite ? (
+          ) : (
             <div className="mc-empty-actions">
-              <button onClick={openAdd} className="mc-btn-primary"><Plus size={16} /> Tambah Barang</button>
-              <button onClick={() => setShowImport(true)} className="mc-btn-secondary"><Upload size={16} /> Import CSV</button>
+              {canRequest && (
+                <button onClick={handleRequestNew} className="mc-btn-primary">
+                  <PackagePlus size={16} /> Ajukan Barang Baru
+                </button>
+              )}
+              {canWrite && (
+                <button onClick={() => setShowImport(true)} className="mc-btn-secondary">
+                  <Upload size={16} /> Import CSV
+                </button>
+              )}
             </div>
-          ) : null}
+          )}
         </div>
       ) : (
         <div ref={tableRef} className="mc-table-section">
@@ -394,6 +386,7 @@ export default function Items() {
               loading={loading}
               onDeleteClick={handleDeleteClick}
               onEditClick={handleEditClick}
+              onRequestClick={canRequest ? handleRequestClick : undefined}
               canWrite={canWrite}
             />
           </div>
@@ -419,6 +412,27 @@ export default function Items() {
       )}
 
       {/* MODALS */}
+      {showNewRequest && (
+        <RequestForm
+          onClose={() => setShowNewRequest(false)}
+          onSubmit={async (payload) => {
+            await createRequest(payload);
+            setShowNewRequest(false);
+            refetch();
+          }}
+        />
+      )}
+      {requestPrefill && (
+        <RequestForm
+          prefill={requestPrefill}
+          onClose={() => setRequestPrefill(null)}
+          onSubmit={async (payload) => {
+            await createRequest(payload);
+            setRequestPrefill(null);
+            refetch();
+          }}
+        />
+      )}
       {showForm && <ItemForm item={editing} onClose={() => setShowForm(false)} onSaved={refetch} />}
       {showImport && <ImportCSV onClose={() => setShowImport(false)} onImported={refetch} />}
       {confirmDelete && (
@@ -443,6 +457,7 @@ function buildPageNumbers(current, total) {
   pages.push(total);
   return pages;
 }
+
 
 /* ============================================================
    Styles — Tema Landing (Gold/Maroon/Navy)

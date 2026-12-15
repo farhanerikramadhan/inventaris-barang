@@ -1,411 +1,369 @@
 import { Link } from "react-router-dom";
-import { 
-  Eye, Trash2, Boxes, Package, Tag, MapPin, 
-  CheckCircle2, AlertTriangle, Pencil 
+import {
+  Package, MapPin, Tag, Boxes, Pencil, Trash2,
+  PackagePlus, ArrowUpRight, CheckCircle2, AlertTriangle,
+  Image as ImageIcon
 } from "lucide-react";
 
-export default function ItemTable({ items, loading, onDeleteClick, onEditClick, canWrite }) {
-  // ── Skeleton ──
-  if (loading) {
-    return (
-      <div className="mc-table-card">
-        <div className="mc-skeleton">
-          <div className="mc-skel-head" />
-          {[...Array(3)].map((_, i) => (
-            <div key={i} className="mc-skel-row" style={{ animationDelay: `${i * 0.08}s` }} />
-          ))}
-        </div>
-      </div>
-    );
-  }
+function getUnitCount(item) {
+  if (!item) return 0;
+  if (typeof item.total_units === "number") return item.total_units;
+  if (typeof item.unit_count === "number") return item.unit_count;
+  if (typeof item.units_count === "number") return item.units_count;
+  if (Array.isArray(item.item_units)) return item.item_units.length;
+  if (Array.isArray(item.units)) return item.units.length;
+  return 0;
+}
 
-  if (items.length === 0) return null;
+function getRusakCount(item) {
+  if (!item) return 0;
+  const c = item.condition_summary || {};
+  return (c.rusak || 0) + (c.rusak_ringan || 0) + (c.rusak_berat || 0);
+}
 
+export default function ItemTable({
+  items = [],
+  loading = false,
+  onDeleteClick,
+  onEditClick,
+  onRequestClick,
+  canWrite = false,
+}) {
   return (
-    <div className="mc-table-card">
-      <div className="mc-table-scroll">
-        <table className="mc-table" style={{ tableLayout: "fixed", width: "100%" }}>
-          <colgroup>
-            <col style={{ width: "26%" }} />
-            <col style={{ width: "13%" }} />
-            <col style={{ width: "13%" }} />
-            <col style={{ width: "10%" }} />
-            <col style={{ width: "18%" }} />
-            <col style={{ width: "20%" }} />
-          </colgroup>
+    <>
+      <table className="mc-table">
+        <thead>
+          <tr>
+            <th>Barang</th>
+            <th>Kategori</th>
+            <th>Lokasi</th>
+            <th>Unit</th>
+            <th>Kondisi</th>
+            <th className="mc-col-action">Aksi</th>
+          </tr>
+        </thead>
+        <tbody>
+          {items.map((item, idx) => {
+            const unitCount = getUnitCount(item);
+            const rusakCount = getRusakCount(item);
+            const isGood = rusakCount === 0;
 
-          <thead>
-            <tr>
-              <th>Nama Barang</th>
-              <th>Kategori</th>
-              <th>Lokasi</th>
-              <th className="text-center">Total Unit</th>
-              <th>Kondisi</th>
-              <th className="text-right">Aksi</th>
-            </tr>
-          </thead>
-
-          <tbody>
-            {items.map((item) => {
-              const baik = item.condition_summary?.baik || 0;
-              const rusak = item.condition_summary?.rusak || 0;
-              const total = item.total_units || 0;
-              const persenBaik = total > 0 ? Math.round((baik / total) * 100) : 0;
-
-              return (
-                <tr key={item.id}>
-                  {/* Nama */}
-                  <td>
-                    <div className="mc-item-name-cell">
-                      <div className="mc-item-icon">
-                        <Package size={15} />
-                      </div>
-                      <div className="mc-item-info">
-                        <p className="mc-item-name">{item.name}</p>
-                        {item.notes && (
-                          <p className="mc-item-notes" title={item.notes}>
-                            {item.notes}
-                          </p>
+            return (
+              <tr
+                key={item.id || idx}
+                className={loading ? "is-loading" : ""}
+                style={{ animationDelay: `${idx * 0.03}s` }}
+              >
+                {/* NAMA BARANG */}
+                <td>
+                  <div className="mc-item-cell">
+                    <Link
+                      to={`/items/${item.id}`}
+                      className="mc-item-cell-link"
+                    >
+                      <span className="mc-item-thumb">
+                        {item.image_url ? (
+                          <img
+                            src={item.image_url}
+                            alt={item.name}
+                            loading="lazy"
+                          />
+                        ) : (
+                          <Package size={18} />
                         )}
+                      </span>
+                      <div className="mc-item-info">
+                        <p className="mc-item-name" title={item.name}>
+                          {item.name || "(Tanpa Nama)"}
+                        </p>
+                        <p className="mc-item-id">
+                          #{item.id?.slice(0, 8)}
+                        </p>
                       </div>
-                    </div>
-                  </td>
+                    </Link>
+                  </div>
+                </td>
 
-                  {/* Kategori */}
-                  <td>
-                    <span className="mc-chip">
-                      <Tag size={11} />
-                      {item.category?.name || "-"}
+                {/* KATEGORI */}
+                <td>
+                  <span className="mc-item-chip">
+                    <Tag size={11} />
+                    {item.category?.name || "—"}
+                  </span>
+                </td>
+
+                {/* LOKASI */}
+                <td>
+                  <span className="mc-item-chip">
+                    <MapPin size={11} />
+                    {item.location?.name || "—"}
+                  </span>
+                </td>
+
+                {/* UNIT */}
+                <td>
+                  <span className="mc-item-units">
+                    <Boxes size={12} />
+                    <strong>{unitCount}</strong>
+                    <span>unit</span>
+                  </span>
+                </td>
+
+                {/* KONDISI */}
+                <td>
+                  {unitCount === 0 ? (
+                    <span className="mc-item-cond neutral">—</span>
+                  ) : isGood ? (
+                    <span className="mc-item-cond good">
+                      <CheckCircle2 size={12} /> Baik
                     </span>
-                  </td>
-
-                  {/* Lokasi */}
-                  <td>
-                    <span className="mc-loc">
-                      <MapPin size={12} />
-                      {item.location?.name || "-"}
+                  ) : (
+                    <span className="mc-item-cond warn">
+                      <AlertTriangle size={12} /> {rusakCount} rusak
                     </span>
-                  </td>
+                  )}
+                </td>
 
-                  {/* Total Unit */}
-                  <td className="text-center">
-                    <span className="mc-unit-badge">
-                      <Boxes size={12} />
-                      {total}
-                    </span>
-                  </td>
+                {/* AKSI */}
+                <td>
+                  <div className="mc-item-actions">
+                    <Link
+                      to={`/items/${item.id}`}
+                      className="mc-icon-btn"
+                      title="Lihat Detail"
+                    >
+                      <ArrowUpRight size={14} />
+                    </Link>
 
-                  {/* Kondisi */}
-                  <td>
-                    {total === 0 ? (
-                      <span className="mc-cond-empty">Belum ada unit</span>
-                    ) : (
-                      <div className="mc-cond-wrap">
-                        <div className="mc-cond-bar">
-                          <div className="mc-cond-fill good" style={{ width: `${persenBaik}%` }} />
-                          <div className="mc-cond-fill bad" style={{ width: `${100 - persenBaik}%` }} />
-                        </div>
-                        <div className="mc-cond-legend">
-                          <span className="mc-cond-item good">
-                            <CheckCircle2 size={10} /> {baik}
-                          </span>
-                          {rusak > 0 && (
-                            <span className="mc-cond-item bad">
-                              <AlertTriangle size={10} /> {rusak}
-                            </span>
-                          )}
-                        </div>
-                      </div>
+                    {/* Tombol Ajukan Penambahan — untuk semua role login */}
+                    {onRequestClick && (
+                      <button
+                        type="button"
+                        onClick={() => onRequestClick(item)}
+                        className="mc-icon-btn is-primary"
+                        title="Ajukan Penambahan"
+                      >
+                        <PackagePlus size={14} />
+                      </button>
                     )}
-                  </td>
 
-                  {/* Aksi */}
-                  <td className="text-right">
-                    <div className="mc-action-wrap">
-                      <Link to={`/items/${item.id}`} className="mc-act-btn primary" title="Detail">
-                        <Eye size={14} /> <span>Detail</span>
-                      </Link>
-                      
-                      {canWrite && (
-                        <>
-                          <button
-                            onClick={() => onEditClick?.(item)}
-                            className="mc-act-btn edit"
-                            title="Edit Barang"
-                          >
-                            <Pencil size={14} />
-                          </button>
-                          
-                          <button
-                            onClick={() => onDeleteClick?.(item)}
-                            className="mc-act-btn danger"
-                            title="Hapus Barang"
-                          >
-                            <Trash2 size={14} />
-                          </button>
-                        </>
-                      )}
-                    </div>
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
+                    {canWrite && onEditClick && (
+                      <button
+                        type="button"
+                        onClick={() => onEditClick(item)}
+                        className="mc-icon-btn"
+                        title="Edit Barang"
+                      >
+                        <Pencil size={14} />
+                      </button>
+                    )}
 
+                    {canWrite && onDeleteClick && (
+                      <button
+                        type="button"
+                        onClick={() => onDeleteClick(item)}
+                        className="mc-icon-btn is-danger"
+                        title="Hapus Barang"
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    )}
+                  </div>
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
       <ItemTableStyles />
-    </div>
+    </>
   );
 }
 
+/* ============================================================
+   Styles
+============================================================ */
 function ItemTableStyles() {
   return (
     <style>{`
-      .mc-table-card {
-        background: var(--surface);
-        border: 1px solid var(--border);
-        border-radius: 18px;
-        overflow: hidden;
-        box-shadow: 0 1px 3px rgba(0,0,0,0.03);
-      }
-      .mc-table-scroll { overflow-x: auto; }
-
       .mc-table {
         width: 100%;
         border-collapse: collapse;
-        font-size: 0.88rem;
+        font-size: 0.86rem;
+        background: var(--surface, #fff);
       }
-      .mc-table thead {
-        background: var(--background);
-        border-bottom: 1px solid var(--border);
-      }
-      .mc-table th {
+      .mc-table thead th {
         padding: 0.85rem 1.25rem;
         text-align: left;
         font-size: 0.7rem;
         font-weight: 700;
-        color: var(--text-muted);
+        color: var(--text-muted, #6b7280);
         text-transform: uppercase;
         letter-spacing: 0.06em;
         white-space: nowrap;
       }
-      .mc-table th.text-center { text-align: center; }
-      .mc-table th.text-right { text-align: right; }
-
+      .mc-table thead th.mc-col-action {
+        text-align: right;
+      }
       .mc-table tbody tr {
-        border-bottom: 1px solid var(--border);
-        transition: background 0.15s;
+        border-bottom: 1px solid var(--border, #e5e7eb);
+        transition: background 0.15s ease;
+        animation: mc-row-in 0.35s cubic-bezier(0.16, 1, 0.3, 1) both;
       }
       .mc-table tbody tr:last-child { border-bottom: none; }
-      .mc-table tbody tr:hover { background: var(--gold-soft, var(--background)); }
-
-      .mc-table td {
+      .mc-table tbody tr:hover {
+        background: var(--gold-soft, rgba(212,175,55,0.08));
+      }
+      .mc-table tbody tr.is-loading {
+        opacity: 0.5; pointer-events: none;
+      }
+      @keyframes mc-row-in {
+        from { opacity: 0; transform: translateY(4px); }
+        to { opacity: 1; transform: translateY(0); }
+      }
+      .mc-table tbody td {
         padding: 0.85rem 1.25rem;
         vertical-align: middle;
-        color: var(--text-main);
       }
-      .mc-table td.text-center { text-align: center; }
-      .mc-table td.text-right { text-align: right; }
 
-      .mc-item-name-cell {
-        display: flex; align-items: center; gap: 0.65rem;
-        min-width: 0;
+      /* === Nama barang === */
+      .mc-item-cell { min-width: 220px; }
+      .mc-item-cell-link {
+        display: flex; align-items: center; gap: 0.75rem;
+        text-decoration: none; color: inherit;
       }
-      .mc-item-icon {
-        width: 36px; height: 36px;
+      .mc-item-thumb {
+        width: 42px; height: 42px;
         border-radius: 10px;
-        background: var(--gold-soft);
-        border: 1px solid color-mix(in srgb, var(--gold) 40%, transparent);
-        color: var(--gold);
+        background: var(--gold-soft, rgba(212,175,55,0.12));
+        border: 1px solid color-mix(in srgb, var(--gold, #D4AF37) 30%, transparent);
+        color: var(--gold, #D4AF37);
         display: flex; align-items: center; justify-content: center;
         flex-shrink: 0;
-        transition: transform 0.25s var(--ease-spring, cubic-bezier(0.34,1.56,0.64,1));
+        overflow: hidden;
+        transition: transform 0.25s cubic-bezier(0.34,1.56,0.64,1);
       }
-      .mc-table tbody tr:hover .mc-item-icon {
-        transform: scale(1.08) rotate(-6deg);
+      .mc-item-thumb img {
+        width: 100%; height: 100%; object-fit: cover;
+      }
+      .mc-item-cell-link:hover .mc-item-thumb {
+        transform: scale(1.08) rotate(-4deg);
       }
       .mc-item-info { min-width: 0; }
       .mc-item-name {
         font-weight: 700;
-        font-size: 0.88rem;
-        color: var(--text-main);
+        font-size: 0.9rem;
+        color: var(--text-main, #111827);
         white-space: nowrap;
         overflow: hidden;
         text-overflow: ellipsis;
-        max-width: 100%;
+        margin: 0 0 2px 0;
       }
-      .mc-item-notes {
-        font-size: 0.7rem;
-        color: var(--text-muted);
-        margin-top: 2px;
-        white-space: nowrap;
-        overflow: hidden;
-        text-overflow: ellipsis;
-        max-width: 100%;
+      .mc-item-id {
+        font-size: 0.68rem;
+        color: var(--text-muted, #6b7280);
+        font-family: 'JetBrains Mono', 'Courier New', monospace;
+        margin: 0;
       }
 
-      .mc-chip {
-        display: inline-flex; align-items: center; gap: 0.3rem;
-        padding: 0.3rem 0.65rem;
-        border-radius: 6px;
-        background: var(--background);
-        border: 1px solid var(--border);
-        color: var(--text-main);
-        font-size: 0.75rem;
+      /* === Chip kategori/lokasi === */
+      .mc-item-chip {
+        display: inline-flex; align-items: center; gap: 0.35rem;
+        padding: 0.25rem 0.6rem;
+        font-size: 0.72rem;
         font-weight: 600;
+        color: var(--text-muted, #6b7280);
+        background: var(--background, #f9fafb);
+        border: 1px solid var(--border, #e5e7eb);
+        border-radius: 7px;
         white-space: nowrap;
-        max-width: 100%;
-        overflow: hidden;
-        text-overflow: ellipsis;
       }
-      .mc-chip svg { color: var(--text-muted); opacity: 0.7; flex-shrink: 0; }
+      .mc-item-chip svg { color: var(--gold, #D4AF37); flex-shrink: 0; }
 
-      .mc-loc {
-        display: inline-flex; align-items: center; gap: 0.3rem;
-        font-size: 0.78rem;
-        color: var(--text-muted);
-        white-space: nowrap;
-        max-width: 100%;
-        overflow: hidden;
-        text-overflow: ellipsis;
+      /* === Unit count === */
+      .mc-item-units {
+        display: inline-flex; align-items: baseline; gap: 0.3rem;
+        padding: 0.25rem 0.6rem;
+        background: var(--gold-soft, rgba(212,175,55,0.12));
+        border: 1px solid color-mix(in srgb, var(--gold, #D4AF37) 30%, transparent);
+        border-radius: 7px;
+        color: var(--gold, #D4AF37);
+        font-size: 0.72rem;
+        font-weight: 600;
       }
-      .mc-loc svg { opacity: 0.6; flex-shrink: 0; }
-
-      .mc-unit-badge {
-        display: inline-flex; align-items: center; gap: 0.3rem;
-        background: var(--gold-soft);
-        color: var(--gold);
-        border: 1px solid color-mix(in srgb, var(--gold) 40%, transparent);
-        padding: 0.3rem 0.7rem;
-        border-radius: 8px;
-        font-size: 0.78rem;
+      .mc-item-units strong {
+        font-size: 0.85rem;
         font-weight: 800;
+        color: var(--text-main, #111827);
         font-variant-numeric: tabular-nums;
       }
+      .mc-item-units span { color: var(--text-muted, #6b7280); font-size: 0.65rem; }
 
-      .mc-cond-wrap {
-        display: flex; flex-direction: column; gap: 0.35rem;
-        min-width: 0;
-      }
-      .mc-cond-bar {
-        display: flex;
-        height: 5px;
-        border-radius: 3px;
-        overflow: hidden;
-        background: var(--border);
-      }
-      .mc-cond-fill.good { background: #10B981; }
-      .mc-cond-fill.bad { background: #EF4444; }
-      .mc-cond-legend {
-        display: flex; gap: 0.5rem;
-        font-size: 0.68rem;
-        font-weight: 700;
-      }
-      .mc-cond-item {
-        display: inline-flex; align-items: center; gap: 0.2rem;
-      }
-      .mc-cond-item.good { color: #059669; }
-      .mc-cond-item.bad { color: #DC2626; }
-      .dark .mc-cond-item.good { color: #34D399; }
-      .dark .mc-cond-item.bad { color: #F87171; }
-      .mc-cond-empty {
+      /* === Kondisi === */
+      .mc-item-cond {
+        display: inline-flex; align-items: center; gap: 0.3rem;
+        padding: 0.25rem 0.65rem;
         font-size: 0.72rem;
-        color: var(--text-muted);
-        font-style: italic;
+        font-weight: 700;
+        border-radius: 999px;
+        border: 1px solid;
+        white-space: nowrap;
+      }
+      .mc-item-cond.good {
+        background: rgba(16, 185, 129, 0.1);
+        color: #059669;
+        border-color: rgba(16, 185, 129, 0.3);
+      }
+      .mc-item-cond.warn {
+        background: rgba(245, 158, 11, 0.12);
+        color: #D97706;
+        border-color: rgba(245, 158, 11, 0.3);
+      }
+      .mc-item-cond.neutral {
+        background: var(--background, #f9fafb);
+        color: var(--text-muted, #6b7280);
+        border-color: var(--border, #e5e7eb);
       }
 
-      .mc-action-wrap {
-        display: inline-flex; align-items: center; gap: 0.4rem;
+      /* === Aksi === */
+      .mc-item-actions {
+        display: flex; gap: 0.35rem;
         justify-content: flex-end;
       }
-      
-      .mc-act-btn {
-        display: inline-flex; align-items: center; justify-content: center;
-        gap: 0.35rem;
+      .mc-icon-btn {
+        width: 32px; height: 32px;
         border-radius: 8px;
-        font-size: 0.75rem;
-        font-weight: 700;
-        cursor: pointer;
-        transition: all 0.25s cubic-bezier(0.34,1.56,0.64,1);
+        background: var(--background, #f9fafb);
+        border: 1px solid var(--border, #e5e7eb);
+        color: var(--text-muted, #6b7280);
+        display: inline-flex; align-items: center; justify-content: center;
         text-decoration: none;
-        white-space: nowrap;
+        cursor: pointer;
+        transition: all 0.2s cubic-bezier(0.34,1.56,0.64,1);
         font-family: inherit;
-        position: relative;
-        overflow: hidden;
+        padding: 0;
       }
-
-      .mc-act-btn.primary {
-        padding: 0.45rem 0.85rem;
-        background: var(--surface);
-        color: var(--text-main);
-        border: 1.5px solid var(--border);
-      }
-      .mc-act-btn.primary:hover {
-        background: var(--gold);
-        color: white;
-        border-color: var(--gold);
+      .mc-icon-btn:hover {
         transform: translateY(-2px);
-        box-shadow: 0 6px 16px -4px color-mix(in srgb, var(--gold) 50%, transparent);
+        border-color: var(--gold, #D4AF37);
+        color: var(--gold, #D4AF37);
+        background: var(--gold-soft, rgba(212,175,55,0.12));
       }
-      .mc-act-btn.primary:hover svg { stroke: white; }
-      .mc-act-btn.primary:active { transform: translateY(0); }
-
-      .mc-act-btn.edit {
-        width: 34px;
-        height: 34px;
-        padding: 0;
-        background: transparent;
-        color: var(--text-muted);
-        border: 1.5px solid transparent;
+      .mc-icon-btn.is-primary {
+        background: var(--gold-soft, rgba(212,175,55,0.12));
+        border-color: color-mix(in srgb, var(--gold, #D4AF37) 30%, transparent);
+        color: var(--gold, #D4AF37);
       }
-      .mc-act-btn.edit:hover {
-        background: rgba(212,175,55,0.1);
-        color: var(--gold);
-        border-color: rgba(212,175,55,0.3);
-        transform: scale(1.1) rotate(5deg);
+      .mc-icon-btn.is-primary:hover {
+        background: linear-gradient(135deg, var(--gold, #D4AF37) 0%, var(--maroon-light, #B91C1C) 100%);
+        color: #fff;
+        border-color: transparent;
+        box-shadow: 0 6px 18px -4px rgba(212, 175, 55, 0.5);
       }
-
-      .mc-act-btn.danger {
-        width: 34px;
-        height: 34px;
-        padding: 0;
-        background: transparent;
-        color: var(--text-muted);
-        border: 1.5px solid transparent;
-      }
-      .mc-act-btn.danger:hover {
-        background: rgba(239,68,68,0.08);
+      .mc-icon-btn.is-danger:hover {
+        border-color: #EF4444;
         color: #EF4444;
-        border-color: rgba(239,68,68,0.25);
-        transform: scale(1.1) rotate(5deg);
-        box-shadow: 0 4px 12px -2px rgba(239,68,68,0.2);
-      }
-      .mc-act-btn.danger:active { transform: scale(0.95); }
-
-      .mc-skeleton { padding: 0; }
-      .mc-skel-head {
-        height: 44px;
-        background: var(--background);
-        border-bottom: 1px solid var(--border);
-        animation: pulse 1.5s ease-in-out infinite;
-      }
-      .mc-skel-row {
-        height: 68px;
-        background: var(--surface);
-        border-bottom: 1px solid var(--border);
-        animation: pulse 1.5s ease-in-out infinite;
-      }
-      .mc-skel-row:last-child { border-bottom: none; }
-      @keyframes pulse {
-        0%, 100% { opacity: 1; }
-        50% { opacity: 0.5; }
-      }
-
-      @media (max-width: 640px) {
-        .mc-table th, .mc-table td { padding: 0.7rem 0.85rem; }
-        .mc-act-btn.primary span { display: none; }
-        .mc-act-btn.primary { padding: 0.45rem; width: 34px; height: 34px; }
+        background: rgba(239, 68, 68, 0.08);
       }
     `}</style>
   );
